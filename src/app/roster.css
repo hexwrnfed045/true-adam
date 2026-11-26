@@ -1,0 +1,205 @@
+.runway-roster {
+  padding-bottom: clamp(3rem, 7vw, 7rem);
+}
+
+.runway-roster-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .6rem 2rem;
+  padding-block: clamp(1.75rem, 4.8vw, 4rem) clamp(1.25rem, 3vw, 2rem);
+}
+
+.runway-roster-heading h1 {
+  margin: 0;
+  font-size: var(--runway-title-size);
+  font-weight: 450;
+  line-height: .98;
+  letter-spacing: -.065em;
+}
+
+.runway-roster-heading p {
+  color: var(--runway-muted);
+  font-size: .6875rem;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.runway-portraits {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(1.8rem, 4vw, 3.75rem) clamp(.75rem, 1.65vw, 1.5rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.runway-portraits > li {
+  min-width: 0;
+  animation: runway-card-arrive .58s cubic-bezier(.22, .65, .27, 1) backwards;
+}
+
+@keyframes runway-card-arrive {
+  from { opacity: 0; transform: translateY(.75rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.runway-portrait-link {
+  display: block;
+}
+
+.runway-portrait-frame {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: #e5e5e5;
+}
+
+.runway-portrait-frame img {
+  object-fit: cover;
+  object-position: center 28%;
+  transform: scale(1.005);
+  transition: transform .56s cubic-bezier(.22, .65, .25, 1);
+}
+
+.runway-portrait-frame::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: 1px solid #fff;
+  opacity: 0;
+  transform: scale(.98);
+  transition: opacity .2s ease, transform .34s ease;
+  pointer-events: none;
+  content: "";
+}
+
+.runway-portrait-caption {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-top: .65rem;
+}
+
+.runway-portrait-caption h2 {
+  font-size: clamp(1rem, 1.5vw, 1.5rem);
+  font-weight: 500;
+  line-height: 1.16;
+  letter-spacing: -.035em;
+}
+
+.runway-portrait-arrow {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--runway-line);
+  border-radius: 50%;
+  font-size: .875rem;
+  line-height: 1;
+  transition: color .2s ease, background-color .2s ease, transform .28s ease;
+}
+
+.runway-portrait-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  color: var(--runway-muted);
+  font-size: .6875rem;
+  line-height: 1.4;
+}
+
+.runway-portrait-action:hover {
+  color: var(--runway-ink);
+  text-decoration: underline;
+}
+
+.runway-portrait-link:focus-visible .runway-portrait-arrow,
+.runway-portrait-link:hover .runway-portrait-arrow {
+  border-color: var(--runway-ink);
+  background: var(--runway-ink);
+  color: var(--runway-panel);
+  transform: translate(.12rem, -.12rem);
+}
+
+.runway-model-credit {
+  margin-top: .4rem;
+  color: var(--runway-muted);
+  font-size: .625rem;
+  line-height: 1.5;
+}
+
+.runway-model-credit a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: #999;
+}
+
+.runway-model-credit a:hover {
+  color: var(--runway-ink);
+  text-decoration-color: currentColor;
+}
+
+@media (hover: hover) {
+  .runway-portrait-link:hover img {
+    transform: scale(1.035);
+  }
+
+  .runway-portrait-link:hover .runway-portrait-frame::after {
+    opacity: .8;
+    transform: scale(.94);
+  }
+}
+
+@media (max-width: 59.999rem) {
+  .runway-portraits {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 30rem) {
+  .runway-roster-heading {
+    display: block;
+  }
+
+  .runway-roster-heading p {
+    margin-top: .875rem;
+  }
+
+  .runway-portrait-caption {
+    min-height: 2.4rem;
+  }
+
+  .runway-portrait-arrow {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}
+
+@media (max-width: 22.999rem) {
+  .runway-portraits {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .runway-portraits > li { animation: none; }
+
+  .runway-portrait-frame img,
+  .runway-portrait-frame::after,
+  .runway-portrait-arrow {
+    transition: none;
+  }
+
+  .runway-portrait-link:hover img,
+  .runway-portrait-link:hover .runway-portrait-frame::after,
+  .runway-portrait-link:hover .runway-portrait-arrow,
+  .runway-portrait-link:focus-visible .runway-portrait-arrow {
+    transform: none;
+  }
+}

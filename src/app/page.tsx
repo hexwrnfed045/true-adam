@@ -1,37 +1,51 @@
+import Image from "next/image";
+import Link from "next/link";
+import { PhotoCredit } from "@/components/photo-credit";
+import { models } from "@/data/models";
+import "./roster.css";
+
 export default function Home() {
   return (
-    <main className="runway-page">
-      <header className="runway-header">
-        <span className="runway-wordmark">RM.</span>
-        <span>Показы / Люди / Движение</span>
-        <a href="#directions">О проекте ↗</a>
+    <main className="runway-page runway-roster">
+      <header className="runway-roster-heading">
+        <h1>Модели</h1>
+        <p>Balmain · Париж 2016</p>
       </header>
-      <section className="runway-hero" aria-labelledby="runway-title">
-        <p className="runway-label">Новый взгляд на модельную индустрию</p>
-        <h1 id="runway-title">RUNWAY<br /><span>MODELS</span></h1>
-        <div className="runway-intro">
-          <span className="runway-label">От первого шага<br />до большого подиума</span>
-          <p>Место, где встречаются модели, мода и новые возможности.</p>
-        </div>
-      </section>
-      <section id="directions" className="runway-directions" aria-label="Направления проекта">
-        {[
-          ["01", "Показы", "Даты, места и события мира моды."],
-          ["02", "Съёмки", "Проекты, лица и новые истории в кадре."],
-          ["03", "Кастинги", "Возможность сделать свой первый шаг."],
-          ["04", "Обучение", "Дефиле, позирование и работа перед камерой."],
-        ].map(([number, title, description]) => (
-          <article key={number} className="runway-direction">
-            <span className="runway-label">/{number}</span>
-            <h2>{title}</h2>
-            <p>{description}</p>
-          </article>
+
+      <ul className="runway-portraits" aria-label="Каталог моделей">
+        {models.map(({ slug, name, photo }, index) => (
+          <li key={slug} style={{ animationDelay: (index * 42) + "ms" }}>
+            <article className="runway-model">
+              <Link
+                href={"/models/" + slug}
+                className="runway-portrait-link"
+                aria-label={"Портфолио " + name}
+              >
+                <div className="runway-portrait-frame">
+                  <Image
+                    src={photo.image}
+                    alt={name}
+                    fill
+                    preload={index === 0}
+                    sizes="(min-width: 60rem) 22vw, (min-width: 23rem) 44vw, 92vw"
+                    style={"position" in photo ? { objectPosition: photo.position } : undefined}
+                  />
+                </div>
+                <div className="runway-portrait-caption">
+                  <h2 lang="en">{name}</h2>
+                  <span className="runway-portrait-arrow" aria-hidden="true">↗</span>
+                </div>
+              </Link>
+              <Link href={"/models/" + slug + "/contact"} className="runway-portrait-action" aria-label={"Связаться по модели " + name}>
+                Связаться
+              </Link>
+              <p className="runway-model-credit">
+                <PhotoCredit photo={photo} />
+              </p>
+            </article>
+          </li>
         ))}
-      </section>
-      <footer className="runway-footer">
-        <span>Runway Models</span>
-        <span>Сайт в разработке</span>
-      </footer>
+      </ul>
     </main>
   );
 }

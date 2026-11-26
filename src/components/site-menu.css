@@ -1,0 +1,21 @@
+.runway-menu-header {
+  display: flex;
+  min-height: clamp(4rem, 6vw, 5.25rem);
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--runway-line);
+}
+
+.runway-wordmark {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding-right: .075em;
+  font-size: clamp(1.875rem, 3vw, 2.25rem);
+  font-weight: 900;
+  line-height: .9;
+  letter-spacing: -.095em;
+  text-decoration: none;
+}
+

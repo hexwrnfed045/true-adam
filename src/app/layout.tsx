@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
+import { SiteMenu } from "@/components/site-menu";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Runway Models — показы, съёмки и обучение",
+  title: "Runway Models — каталог моделей",
   description:
-    "Runway Models — проект о модных показах, моделях, съёмках, кастингах и обучении.",
+    "Каталог Runway Models и форма для запросов по выбранной модели.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ru">
-      <body>{children}</body>
+      <body>
+        <div className="runway-page"><SiteMenu /></div>
+        {children}
+      </body>
     </html>
   );
 }

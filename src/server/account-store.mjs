@@ -1,0 +1,193 @@
+import { closeSync, mkdirSync, openSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+/** @typedef {{id: string, status: "active" | "pending"}} AccountRole */
+
+function openAccountDatabase() {
+  const path = resolve(process.env.RUNWAY_DATA_DIR || ".runway-data", "accounts.sqlite");
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  closeSync(openSync(path, "a", 0o600));
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`
+      PRAGMA foreign_keys = ON;
+      PRAGMA busy_timeout = 5000;
+      CREATE TABLE IF NOT EXISTS accounts (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        password_hash TEXT NOT NULL,
+        bio TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS account_roles (
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        role_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active', 'pending')),
+        PRIMARY KEY (account_id, role_id)
+      );
+      CREATE TABLE IF NOT EXISTS account_portfolio_defaults (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+        bio TEXT NOT NULL,
+        photo_ids TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS account_sessions (
+        token_hash TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS account_sessions_expiry ON account_sessions(expires_at);
+      CREATE TABLE IF NOT EXISTS account_login_limits (
+        email_key TEXT PRIMARY KEY,
+        attempts INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS account_login_limits_expiry ON account_login_limits(expires_at);
+    `);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+/** @template T @param {(db: DatabaseSync) => T} operation */
+function withDatabase(operation) {
+  const db = openAccountDatabase();
+  try {
+    return operation(db);
+  } finally {
+    db.close();
+  }
+}
+
+/** @template T @param {DatabaseSync} db @param {() => T} operation */
+function transaction(db, operation) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = operation();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+/** @param {{id: string, name: string, email: string, passwordHash: string, roles: AccountRole[]}} account */
+export function insertAccount(account) {
+  return withDatabase((db) => transaction(db, () => {
+    const added = db.prepare(`
+      INSERT INTO accounts (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(email) DO NOTHING
+    `).run(account.id, account.name, account.email, account.passwordHash, Date.now());
+    if (!added.changes) return false;
+
+    const insertRole = db.prepare("INSERT INTO account_roles (account_id, role_id, status) VALUES (?, ?, ?)");
+    for (const role of account.roles) {
+      insertRole.run(account.id, role.id, role.status);
+    }
+    return true;
+  }));
+}
+
+/** @param {string} email @returns {{id: string, passwordHash: string} | null} */
+export function findAccountLogin(email) {
+  return withDatabase((db) => {
+    const row = db.prepare("SELECT id, password_hash AS passwordHash FROM accounts WHERE email = ?").get(email);
+    return row ? { id: row.id, passwordHash: row.passwordHash } : null;
+  });
+}
+
+/** @param {string} id @param {string} name @param {string} bio */
+export function updateStoredProfile(id, name, bio) {
+  return withDatabase((db) => Boolean(
+    db.prepare("UPDATE accounts SET name = ?, bio = ? WHERE id = ?").run(name, bio, id).changes,
+  ));
+}
+
+/** @param {string} accountId @returns {{bio: string, photoIds: string[]} | null} */
+export function readPortfolioDefaults(accountId) {
+  return withDatabase((db) => {
+    const row = db.prepare("SELECT bio, photo_ids FROM account_portfolio_defaults WHERE account_id = ?").get(accountId);
+    return row ? { bio: row.bio, photoIds: JSON.parse(row.photo_ids) } : null;
+  });
+}
+
+/** @param {string} accountId @param {string} bio @param {string[]} photoIds */
+export function writePortfolioDefaults(accountId, bio, photoIds) {
+  withDatabase((db) => db.prepare(`
+    INSERT INTO account_portfolio_defaults (account_id, bio, photo_ids) VALUES (?, ?, ?)
+    ON CONFLICT (account_id) DO UPDATE SET bio = excluded.bio, photo_ids = excluded.photo_ids
+  `).run(accountId, bio, JSON.stringify(photoIds)));
+}
+
+/** @param {string} tokenHash @param {string} accountId @param {number} expiresAt @param {string | null} previousHash */
+export function insertSession(tokenHash, accountId, expiresAt, previousHash) {
+  withDatabase((db) => transaction(db, () => {
+    db.prepare("DELETE FROM account_sessions WHERE expires_at <= ?").run(Date.now());
+    if (previousHash) db.prepare("DELETE FROM account_sessions WHERE token_hash = ?").run(previousHash);
+    db.prepare("INSERT INTO account_sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)")
+      .run(tokenHash, accountId, expiresAt);
+  }));
+}
+
+/**
+ * @param {string} tokenHash
+ * @returns {{id: string, name: string, email: string, bio: string, roles: AccountRole[]} | null}
+ */
+export function findSessionAccount(tokenHash) {
+  return withDatabase((db) => {
+    const row = db.prepare(`
+      SELECT a.id, a.name, a.email, a.bio
+      FROM account_sessions s JOIN accounts a ON a.id = s.account_id
+      WHERE s.token_hash = ? AND s.expires_at > ?
+    `).get(tokenHash, Date.now());
+    if (!row) return null;
+
+    const roles = db.prepare(`
+      SELECT role_id AS id, status FROM account_roles WHERE account_id = ?
+      ORDER BY role_id <> 'viewer', role_id
+    `).all(row.id).map(({ id, status }) => ({ id, status }));
+    return { id: row.id, name: row.name, email: row.email, bio: row.bio, roles };
+  });
+}
+
+/** @param {string} tokenHash */
+export function deleteSession(tokenHash) {
+  withDatabase((db) => db.prepare("DELETE FROM account_sessions WHERE token_hash = ?").run(tokenHash));
+}
+
+/** @param {string} emailKey @param {number} maxAttempts @param {number} windowMs */
+export function takeLoginAttempt(emailKey, maxAttempts, windowMs) {
+  return withDatabase((db) => {
+    const now = Date.now();
+    db.prepare("DELETE FROM account_login_limits WHERE expires_at <= ?").run(now);
+    const row = db.prepare(`
+      INSERT INTO account_login_limits (email_key, attempts, expires_at) VALUES (?, 1, ?)
+      ON CONFLICT(email_key) DO UPDATE SET
+        attempts = CASE WHEN account_login_limits.expires_at <= ?
+          THEN 1 ELSE MIN(account_login_limits.attempts + 1, ?) END,
+        expires_at = CASE WHEN account_login_limits.expires_at <= ?
+          THEN excluded.expires_at ELSE account_login_limits.expires_at END
+      RETURNING attempts
+    `).get(emailKey, now + windowMs, now, maxAttempts + 1, now);
+    return row.attempts <= maxAttempts;
+  });
+}
+
+/** @param {string} emailKey */
+export function clearLoginAttempts(emailKey) {
+  withDatabase((db) => db.prepare("DELETE FROM account_login_limits WHERE email_key = ?").run(emailKey));
+}
+
+/** @param {string} email @param {string} roleId */
+export function approveRequestedRole(email, roleId) {
+  return withDatabase((db) => Boolean(db.prepare(`
+    UPDATE account_roles SET status = 'active'
+    WHERE account_id = (SELECT id FROM accounts WHERE email = ?)
+      AND role_id = ? AND status = 'pending'
+      AND role_id IN ('model', 'organizer', 'brand', 'booker', 'photographer', 'stylist', 'teacher')
+  `).run(email, roleId).changes));
+}
