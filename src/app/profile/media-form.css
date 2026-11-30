@@ -1,0 +1,50 @@
+.runway-media-form {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.runway-media-form p,
+.runway-media-delete p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.runway-media-upload {
+  padding: 10px 16px;
+  border: 1px solid #151515;
+  background: #151515;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.runway-media-delete {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.runway-media-delete p {
+  flex-basis: 100%;
+}
+
+.runway-media-delete button {
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.runway-media-form button:focus-visible,
+.runway-media-delete button:focus-visible {
+  outline: 2px solid #151515;
+  outline-offset: 3px;
+}
+
+.runway-media-form button:disabled,
+.runway-media-delete button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}

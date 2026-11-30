@@ -1,0 +1,186 @@
+.request-edit-page {
+  display: grid;
+  gap: clamp(1.5rem, 4vw, 2.5rem);
+  max-width: 52rem;
+  margin-inline: auto;
+  padding-block: clamp(2.5rem, 6vw, 5rem);
+}
+
+.request-edit-back {
+  justify-self: start;
+  font-size: .875rem;
+  text-decoration: underline;
+}
+
+.request-edit-page header h1 {
+  margin: 0 0 .5rem;
+  font-size: clamp(2.3rem, 6vw, 4.75rem);
+  font-weight: 475;
+  line-height: 1;
+  letter-spacing: -.055em;
+}
+
+.request-edit-page header p {
+  margin: 0;
+  color: var(--runway-muted);
+}
+
+.request-edit-form {
+  display: grid;
+  gap: 1.375rem;
+  min-width: 0;
+  padding: clamp(1.125rem, 4vw, 2rem);
+  border: 1px solid var(--runway-line);
+  background: var(--runway-panel);
+}
+
+.request-edit-contacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.request-edit-contacts label,
+.request-edit-form > label,
+.request-edit-portfolio-fields > label {
+  display: grid;
+  gap: .375rem;
+  font-size: .875rem;
+  font-weight: 550;
+}
+
+.request-edit-form :is(input[type="text"], input[type="email"], textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.875rem;
+  padding: .625rem .75rem;
+  border: 1px solid #888;
+  background: var(--runway-canvas);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.request-edit-form textarea {
+  resize: vertical;
+}
+
+.request-edit-portfolio {
+  padding-top: .75rem;
+  border-top: 1px solid var(--runway-line);
+}
+
+.request-edit-attach {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: .625rem;
+  font-size: .875rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.request-edit-attach input {
+  width: 1rem;
+  height: 1rem;
+  appearance: auto;
+  accent-color: var(--runway-ink);
+}
+
+.request-edit-portfolio-fields {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: .75rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.request-edit-portfolio-fields legend {
+  margin-bottom: .375rem;
+  padding: 0;
+  font-size: 1.125rem;
+  font-weight: 550;
+}
+
+.request-edit-portfolio-fields p {
+  margin: 0;
+  color: var(--runway-muted);
+  font-size: .875rem;
+}
+
+.request-edit-photos {
+  display: grid;
+  gap: .625rem;
+  padding-top: .875rem;
+  border-top: 1px solid var(--runway-line);
+}
+
+.request-edit-photos h2 {
+  margin: 0;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.request-edit-alert {
+  margin: 0;
+  padding: .75rem 0 .75rem .875rem;
+  border-inline-start: 2px solid var(--runway-ink);
+  font-size: .875rem;
+}
+
+.request-edit-alert p {
+  margin: 0 0 .25rem;
+}
+
+.request-edit-refresh {
+  min-height: 2.75rem;
+  color: var(--runway-ink);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.request-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+
+.request-edit-save,
+.request-edit-cancel {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  padding: .5rem 1rem;
+  border: 1px solid var(--runway-ink);
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.request-edit-save {
+  background: var(--runway-ink);
+  color: var(--runway-panel);
+  cursor: pointer;
+}
+
+.request-edit-save:enabled:hover {
+  background: #333;
+}
+
+.request-edit-save:disabled {
+  opacity: .65;
+  cursor: default;
+}
+
+.request-edit-cancel:hover {
+  background: #eee;
+}
+
+@media (max-width: 35rem) {
+  .request-edit-contacts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

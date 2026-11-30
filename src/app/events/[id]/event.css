@@ -1,0 +1,146 @@
+.runway-event-page {
+  max-width: 80rem;
+  padding-top: clamp(1.75rem, 4vw, 3.25rem);
+}
+
+.runway-event-back {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--runway-muted);
+  font-size: .875rem;
+}
+
+.runway-event-back:hover { text-decoration: underline; }
+
+.runway-event-heading {
+  padding-block: clamp(1.25rem, 4vw, 3rem) clamp(2rem, 5vw, 4rem);
+  border-bottom: 1px solid var(--runway-ink);
+  overflow-wrap: anywhere;
+}
+
+.runway-event-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  margin-bottom: .875rem;
+}
+
+.runway-event-heading h1 {
+  margin: 0;
+  font-size: clamp(2.65rem, 6.6vw, 6rem);
+  font-weight: 450;
+  line-height: .98;
+  letter-spacing: -.06em;
+}
+
+.runway-event-heading > p {
+  max-width: 59ch;
+  margin: 1.125rem 0 0;
+  color: var(--runway-muted);
+  font-size: clamp(1rem, 2vw, 1.1875rem);
+  line-height: 1.55;
+}
+
+.runway-event-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, .39fr);
+  align-items: start;
+  gap: 1.75rem clamp(2rem, 6.5vw, 6rem);
+  padding-top: clamp(1.5rem, 4vw, 2.75rem);
+}
+
+.runway-event-summary {
+  grid-area: 1 / 2;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid var(--runway-line);
+  overflow-wrap: anywhere;
+}
+
+.runway-event-content {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.runway-event-content > section + section {
+  margin-top: 1.875rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--runway-line);
+}
+
+.runway-event-layout h2 {
+  margin: 0 0 .625rem;
+  font-size: clamp(1.275rem, 2.2vw, 1.625rem);
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -.025em;
+}
+
+.runway-event-layout p,
+.runway-event-layout dd {
+  margin: 0;
+  line-height: 1.57;
+}
+
+.runway-event-time-note,
+.runway-event-summary dt {
+  color: var(--runway-muted);
+  font-size: .8125rem;
+}
+
+.runway-event-summary dl {
+  display: grid;
+  gap: .75rem;
+  margin: 0 0 1rem;
+}
+
+.runway-event-summary dd {
+  margin-top: .125rem;
+  font-size: .9375rem;
+}
+
+.runway-event-summary > p { font-size: .875rem; }
+
+.runway-event-schedule {
+  margin: .375rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.runway-event-schedule li {
+  display: grid;
+  grid-template-columns: minmax(0, .65fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: .25rem 1rem;
+  padding-block: .75rem;
+  border-bottom: 1px solid var(--runway-line);
+}
+
+.runway-event-schedule li > div {
+  display: grid;
+  gap: .125rem;
+  font-size: .8125rem;
+}
+
+.runway-event-schedule time { font-weight: 600; }
+.runway-event-schedule span { color: var(--runway-muted); }
+
+.runway-event-terms {
+  display: grid;
+  gap: .875rem;
+  margin: 0;
+}
+
+.runway-event-terms dt { font-weight: 600; }
+.runway-event-terms dd { margin-top: .1875rem; }
+
+@media (max-width: 52rem) {
+  .runway-event-layout { grid-template-columns: minmax(0, 1fr); }
+  .runway-event-summary,
+  .runway-event-content { grid-area: auto; }
+}
+
+@media (max-width: 30rem) {
+  .runway-event-schedule li { grid-template-columns: minmax(0, 1fr); }
+}

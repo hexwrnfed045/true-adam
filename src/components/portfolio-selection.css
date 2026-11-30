@@ -1,0 +1,36 @@
+.portfolio-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(6.5rem, 40%), 1fr));
+  gap: .45rem;
+}
+.portfolio-picks .portfolio-pick {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  margin: 0;
+  background: #eee;
+  cursor: pointer;
+}
+.portfolio-pick img { object-fit: cover; }
+.portfolio-picks .portfolio-pick input[type=checkbox] {
+  position: absolute;
+  inset: .45rem .45rem auto auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  outline-offset: 2px;
+  accent-color: #111;
+  cursor: pointer;
+}
+.portfolio-pick:has(:checked)::after {
+  position: absolute;
+  inset: 0;
+  border: 2px solid #161616;
+  box-shadow: inset 0 0 0 1px #fff;
+  content: "";
+  pointer-events: none;
+}
+.portfolio-pick:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }

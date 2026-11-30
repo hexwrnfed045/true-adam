@@ -1,0 +1,156 @@
+.runway-auth {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: clamp(2rem, 6vw, 6rem);
+  max-width: 69rem;
+  margin-inline: auto;
+  padding-block: clamp(3.25rem, 9vw, 8rem);
+}
+
+.runway-auth-header h1 {
+  margin: 0 0 1.25rem;
+  font-family: var(--runway-text);
+  font-size: clamp(2.65rem, 5vw, 5rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -.065em;
+  overflow-wrap: break-word;
+}
+
+.runway-auth-header p {
+  max-width: 35ch;
+  margin: 0 0 .75rem;
+  color: var(--runway-muted);
+}
+
+.runway-auth-header a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  margin-top: .5rem;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.runway-auth-form {
+  display: grid;
+  gap: 1.125rem;
+  padding: clamp(1.125rem, 4vw, 2.125rem);
+  border: 1px solid var(--runway-line);
+  background-color: var(--runway-panel);
+}
+
+.runway-auth-form > label {
+  display: grid;
+  gap: .375rem;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.runway-auth-form input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.875rem;
+  padding: .625rem .75rem;
+  border: 1px solid #888;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.runway-auth-instruction {
+  margin: -.75rem 0 0;
+  color: var(--runway-muted);
+  font-size: .8125rem;
+}
+
+.runway-auth-roles {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+  margin: .25rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.runway-auth-roles legend {
+  margin-bottom: .375rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.runway-auth-roles p {
+  margin: 0;
+  color: var(--runway-muted);
+  font-size: .8125rem;
+}
+
+.runway-auth-role-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1rem;
+  border-top: 1px solid var(--runway-line);
+}
+
+.runway-auth-role-list label {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  min-height: 2.75rem;
+  align-items: center;
+  gap: .625rem;
+  padding-block: .5rem;
+  border-bottom: 1px solid var(--runway-line);
+  cursor: pointer;
+  font-size: .8125rem;
+}
+
+.runway-auth-role-list input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  appearance: auto;
+  accent-color: var(--runway-ink);
+}
+
+.runway-auth-error {
+  margin: 0;
+  padding-inline-start: .75rem;
+  border-inline-start: 2px solid var(--runway-ink);
+  font-size: .875rem;
+}
+
+.runway-auth-form button {
+  display: inline-flex;
+  min-height: 2.875rem;
+  align-items: center;
+  justify-content: center;
+  padding: .5rem 1rem;
+  border: 1px solid var(--runway-ink);
+  background: var(--runway-ink);
+  color: var(--runway-panel);
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.runway-auth-form button:enabled:hover {
+  background: #333;
+}
+
+.runway-auth-form button:disabled {
+  opacity: .65;
+  cursor: default;
+}
+
+@media (max-width: 48rem) {
+  .runway-auth {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 38rem;
+  }
+}
+
+@media (max-width: 31rem) {
+  .runway-auth-role-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
