@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { deleteSession, findSessionAccount, insertSession } from "./account-store.mjs";
 
-const sessionCookie = "runway_session";
+export const sessionCookie = "runway_session";
 const sessionMaxAge = 7 * 24 * 60 * 60;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const loopbackHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
@@ -13,10 +13,14 @@ function hashSessionToken(token: string | undefined) {
     : null;
 }
 
+export function getAccountForSessionToken(token: string | undefined) {
+  const hash = hashSessionToken(token);
+  return hash ? findSessionAccount(hash) : null;
+}
+
 export async function getCurrentAccount() {
   const store = await cookies();
-  const hash = hashSessionToken(store.get(sessionCookie)?.value);
-  return hash ? findSessionAccount(hash) : null;
+  return getAccountForSessionToken(store.get(sessionCookie)?.value);
 }
 
 export async function startAccountSession(accountId: string) {
@@ -27,7 +31,9 @@ export async function startAccountSession(accountId: string) {
   const host = requestHeaders.get("host") ?? "";
   const scheme = requestHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim();
 
-  insertSession(hash, accountId, Date.now() + sessionMaxAge * 1000, previousHash);
+  const result = insertSession(hash, accountId, Date.now() + sessionMaxAge * 1000, previousHash);
+  if (result.status !== "started") return result;
+
   store.set(sessionCookie, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -35,6 +41,7 @@ export async function startAccountSession(accountId: string) {
     path: "/",
     maxAge: sessionMaxAge,
   });
+  return result;
 }
 
 export async function endAccountSession() {

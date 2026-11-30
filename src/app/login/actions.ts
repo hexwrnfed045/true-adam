@@ -14,7 +14,12 @@ export async function login(_state: AuthState, fields: FormData): Promise<AuthSt
   try {
     const id = await authenticateAccount(fields.get("email"), fields.get("password"));
     if (!id) return rejected;
-    await startAccountSession(id);
+    const session = await startAccountSession(id);
+    if (session.status === "blocked") {
+      const message = "Ваш аккаунт заблокирован";
+      return { error: session.reason ? `${message}. Причина: ${session.reason}` : `${message}.` };
+    }
+    if (session.status !== "started") return rejected;
   } catch {
     console.error("Runway Models login failed");
     return { error: "Не удалось войти. Попробуйте позже." };
@@ -35,7 +40,9 @@ export async function register(_state: AuthState, fields: FormData): Promise<Aut
       fields.getAll("roles"),
     );
     if (!result.ok) return { error: result.error };
-    await startAccountSession(result.id);
+    if ((await startAccountSession(result.id)).status !== "started") {
+      return { error: "Аккаунт создан. Попробуйте войти." };
+    }
   } catch {
     console.error("Runway Models registration failed");
     return rejected;
