@@ -122,6 +122,8 @@ body:has(.runway-popup-dialog[open]) {
 .runway-popup-nav a:nth-child(3) { --runway-menu-order: 2; }
 .runway-popup-nav a:nth-child(4) { --runway-menu-order: 3; }
 .runway-popup-nav a:nth-child(5) { --runway-menu-order: 4; }
+.runway-popup-nav a:nth-child(6) { --runway-menu-order: 5; }
+.runway-popup-nav:has(a:nth-child(6)) { --runway-menu-last: 5; }
 
 .runway-popup-dialog[data-phase="visible"] .runway-popup-nav a {
   opacity: 1;

@@ -7,10 +7,23 @@ import "./menu-popup.css";
 
 export function MenuPopup() {
   const [open, setOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const startedOnBackdrop = useRef(false);
+  const permissionRequest = useRef<AbortController>(null);
   const dialogId = useId();
+
+  async function loadAdminLink(signal: AbortSignal) {
+    try {
+      const response = await fetch("/api/session", { cache: "no-store", signal });
+      if (!response.ok) return;
+      const session: { isAdmin?: boolean } = await response.json();
+      if (!signal.aborted) setIsAdmin(session.isAdmin === true);
+    } catch {
+      // The menu still works when the session request is cancelled or unavailable.
+    }
+  }
 
   function openMenu() {
     const menuDialog = dialog.current;
@@ -22,12 +35,16 @@ export function MenuPopup() {
     menuDialog.getBoundingClientRect();
     menuDialog.dataset.phase = "visible";
     setOpen(true);
+    setIsAdmin(false);
+    permissionRequest.current = new AbortController();
+    void loadAdminLink(permissionRequest.current.signal);
   }
 
   async function closeMenu() {
     const menuDialog = dialog.current;
     if (!menuDialog?.open || menuDialog.dataset.phase === "closing") return;
 
+    permissionRequest.current?.abort();
     menuDialog.dataset.phase = "closing";
     const animations = menuDialog.getAnimations({ subtree: true });
     await Promise.allSettled(animations.map((animation) => animation.finished));
@@ -82,6 +99,7 @@ export function MenuPopup() {
           ))}
           <Link href="/feed" onClick={closeMenu}>Лента</Link>
           <Link href="/profile" onClick={closeMenu}>Профиль</Link>
+          {isAdmin && <Link href="/admin" prefetch={false} onClick={closeMenu}>Админ-панель</Link>}
         </nav>
         <button type="button" className="runway-popup-close" onClick={closeMenu}>
           Закрыть меню
