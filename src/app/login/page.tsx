@@ -15,13 +15,18 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { returnTo } = await searchParams;
   const destination = applicationReturnPath(returnTo);
   if (await getCurrentAccount()) redirect(destination ?? "/profile");
+  const introduction = destination === "/feed"
+    ? "Войдите, чтобы публиковать посты и комментарии."
+    : destination
+      ? "Войдите, чтобы вернуться к выбранной форме."
+      : "Войдите в личный кабинет Runway Models.";
 
   return (
     <main className="runway-page">
       <div className="runway-auth">
         <header className="runway-auth-header">
           <h1 id="auth-title">Вход</h1>
-          <p>{destination ? "Войдите, чтобы вернуться к выбранной форме." : "Войдите в личный кабинет Runway Models."}</p>
+          <p>{introduction}</p>
           <Link href={{ pathname: "/register", query: destination ? { returnTo: destination } : undefined }}>
             Зарегистрироваться
           </Link>

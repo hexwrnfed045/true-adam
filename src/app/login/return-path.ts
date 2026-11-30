@@ -6,7 +6,7 @@ const modelContactPath = /^\/models\/[a-z0-9]+(?:-[a-z0-9]+)*\/contact$/;
 
 export function applicationReturnPath(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 240) return;
-  if (value === "/apply" || (value.trim() === value && modelContactPath.test(value))) return value;
+  if (value === "/apply" || value === "/feed" || (value.trim() === value && modelContactPath.test(value))) return value;
   if (!value.startsWith(prefix)) return;
 
   const params = new URLSearchParams(value.slice(prefix.length));

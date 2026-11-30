@@ -87,6 +87,7 @@ body:has(.runway-popup-dialog[open]) {
 }
 
 .runway-popup-nav {
+  --runway-menu-last: 4;
   display: grid;
   justify-items: center;
   gap: clamp(.25rem, 1.15vh, .625rem);
@@ -120,6 +121,7 @@ body:has(.runway-popup-dialog[open]) {
 .runway-popup-nav a:nth-child(2) { --runway-menu-order: 1; }
 .runway-popup-nav a:nth-child(3) { --runway-menu-order: 2; }
 .runway-popup-nav a:nth-child(4) { --runway-menu-order: 3; }
+.runway-popup-nav a:nth-child(5) { --runway-menu-order: 4; }
 
 .runway-popup-dialog[data-phase="visible"] .runway-popup-nav a {
   opacity: 1;
@@ -130,7 +132,7 @@ body:has(.runway-popup-dialog[open]) {
 
 .runway-popup-dialog[data-phase="closing"] .runway-popup-nav a {
   transform: translateY(-.12em);
-  transition-delay: calc((3 - var(--runway-menu-order)) * 16ms);
+  transition-delay: calc((var(--runway-menu-last) - var(--runway-menu-order)) * 16ms);
   pointer-events: none;
 }
 

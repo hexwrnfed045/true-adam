@@ -15,15 +15,18 @@ export default async function RegisterPage({ searchParams }: PageProps<"/registe
   const { returnTo } = await searchParams;
   const destination = applicationReturnPath(returnTo);
   if (await getCurrentAccount()) redirect(destination ?? "/profile");
+  const introduction = destination === "/feed"
+    ? "Создайте аккаунт, чтобы публиковать посты и комментарии."
+    : destination
+      ? "После регистрации вы вернётесь к выбранной форме."
+      : "Создайте аккаунт, чтобы отправлять заявки и отслеживать их в личном кабинете.";
 
   return (
     <main className="runway-page">
       <div className="runway-auth">
         <header className="runway-auth-header">
           <h1 id="auth-title">Регистрация</h1>
-          <p>{destination
-            ? "После регистрации вы вернётесь к выбранной форме."
-            : "Создайте аккаунт, чтобы отправлять заявки и отслеживать их в личном кабинете."}</p>
+          <p>{introduction}</p>
           <p>Гостям открыт каталог и программа.</p>
           <Link href={{ pathname: "/login", query: destination ? { returnTo: destination } : undefined }}>
             Войти в аккаунт

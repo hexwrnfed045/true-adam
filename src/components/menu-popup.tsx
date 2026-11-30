@@ -80,6 +80,7 @@ export function MenuPopup() {
               {label}
             </Link>
           ))}
+          <Link href="/feed" onClick={closeMenu}>Лента</Link>
           <Link href="/profile" onClick={closeMenu}>Профиль</Link>
         </nav>
         <button type="button" className="runway-popup-close" onClick={closeMenu}>
