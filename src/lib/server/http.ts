@@ -49,9 +49,9 @@ export async function limitedBody(request: Request, maximum: number) {
   catch (error) { if (error instanceof ApiFailure) throw error; throw new ApiFailure(400, "Не удалось прочитать запрос."); }
   const all = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { all.set(chunk, offset); offset += chunk.length; } return all;
 }
-export async function readJson(request: Request): Promise<Record<string, unknown>> {
+export async function readJson(request: Request, maximum = 32 * 1024): Promise<Record<string, unknown>> {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new ApiFailure(415, "Ожидается JSON.");
-  const bytes = await limitedBody(request, 32 * 1024);
+  const bytes = await limitedBody(request, maximum);
   try { const value: unknown = JSON.parse(new TextDecoder().decode(bytes)); if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(); return value as Record<string, unknown>; }
   catch { throw new ApiFailure(400, "Некорректный JSON."); }
 }

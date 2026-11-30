@@ -28,6 +28,7 @@ export interface Application {
   name: string; email: string; phone: string; city: string; height: number | null; age: number | null;
   measurements: string; description: string; projectType: string; projectDate: string;
   createdAt: string; updatedAt: string; adminNote: string; photos: Photo[]; history?: ApplicationHistoryEntry[];
+  editReason?: string | null;
 }
 export interface ApiError { error: string; fieldErrors?: Record<string, string>; }
 export interface RegisterInput { name: string; email: string; password: string; city: string; consent: boolean; role?: UserRole; }

@@ -12,6 +12,7 @@ export interface Course {
   teacher: string;
   format: string;
   schedule: string[];
+  registrationClosed?: boolean;
 }
 
 /** Fictional courses and teachers for the frontend demonstration. */
@@ -23,5 +24,5 @@ export const courses: Course[] = [
 
 /** Registration closes when a group's first teaching day has passed. */
 export function isCourseAvailable(course: Course, today = getToday()) {
-  return course.date >= today;
+  return !course.registrationClosed && course.date >= today;
 }

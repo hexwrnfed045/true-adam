@@ -5,8 +5,7 @@ import { validateRegister, validateLogin, validateProfile, validatePasswordChang
 import { models } from "@/data/models";
 import { canModerate, isUserRole } from "@/lib/roles";
 import type { ApplicationStatus, ApplicationType, User } from "@/types/api";
-import { applicationById, applicationTemplate, createApplication, editApplication, idempotentApplication, listApplications, privatePhoto, reviewApplication, validateApplicationTarget, withdrawApplication } from "./applications";
-import { applicationEditReason } from "@/lib/application-editing";
+import { applicationById, applicationTemplate, createApplication, currentApplicationEditReason, editApplication, idempotentApplication, listApplications, privatePhoto, reviewApplication, validateApplicationTarget, withdrawApplication } from "./applications";
 import { createSession, deleteSession, hashPassword, ownUser, publicUser, requireAdmin, requireModerator, requireUser, sessionCookie, sessionUser, updateUserBlock, updateUserRole, userByEmail, userById, verifyPassword } from "./auth";
 import { database, transaction, uploadsDirectory } from "./db";
 import { ApiFailure, assertOrigin, digest, handle, json, rateLimit, readJson, validated } from "./http";
@@ -121,7 +120,7 @@ export function applicationPatch(request: Request, context: IdContext) { return 
   if (body.action === "withdraw") return json({ application: withdrawApplication(user, id) });
   if (body.action !== "edit") throw new ApiFailure(422, "Допустимые действия: редактировать или отозвать заявку.");
   if (typeof body.expectedUpdatedAt !== "string" || body.expectedUpdatedAt !== current.updatedAt) throw new ApiFailure(409, "Заявка уже изменилась. Обновите данные перед редактированием.");
-  const unavailable = applicationEditReason(current);
+  const unavailable = currentApplicationEditReason(current);
   if (unavailable) throw new ApiFailure(409, unavailable);
   for (const field of ["status", "userId", "user_id", "role", "adminNote", "admin_note", "id", "reference", "createdAt", "updatedAt"]) {
     if (body[field] !== undefined) throw new ApiFailure(422, "Служебные поля заявки изменять нельзя.");

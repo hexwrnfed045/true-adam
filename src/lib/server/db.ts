@@ -68,12 +68,20 @@ function migrate(db: DatabaseSync) {
           application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
           PRIMARY KEY(user_id,type)
         );
+        CREATE TABLE IF NOT EXISTS program_entries (
+          kind TEXT NOT NULL CHECK(kind IN ('event','course')),
+          id TEXT NOT NULL,
+          data TEXT NOT NULL CHECK(json_valid(data)),
+          archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)),
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY(kind,id)
+        ) STRICT;
       `);
       if (db.prepare("PRAGMA foreign_key_check").all().length) {
         throw new Error("Database migration would leave invalid references; changes were rolled back.");
       }
       const version = db.prepare("PRAGMA user_version").get() as { user_version: number };
-      if (version.user_version < 6) db.exec("PRAGMA user_version=6");
+      if (version.user_version < 7) db.exec("PRAGMA user_version=7");
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { eventReportDescriptionLimit, eventReportReasons, feedReportReasons } from "@/data/community-report-reasons";
-import { events, getToday } from "@/data/events";
+import { getToday } from "@/data/events";
 import { assertActiveAdmin, updateUserBlock } from "./auth";
 import { database, transaction } from "./db";
 import { ApiFailure } from "./http";
+import { findProgramEvent } from "./program";
 
 type ContentType = "post" | "comment";
 type Content = { id: string; body: string; authorName: string; createdAt: string };
@@ -140,7 +141,7 @@ export function addReport(reporterId: string, { targetType, targetId, reason, de
   const db = communityDatabase();
   return transaction(() => {
     requireActive(db, reporterId);
-    const event = targetType === "event" ? events.find(item => item.id === targetId) : undefined;
+    const event = targetType === "event" ? findProgramEvent(targetId) : undefined;
     if (targetType === "event" && !event) throw new ApiFailure(404, "Мероприятие не найдено.");
     const content = isContentType(targetType) ? contentTarget(db, targetType, targetId) : undefined;
     const details = event ? cleanText(description, eventReportDescriptionLimit, `Опишите, что произошло. До ${eventReportDescriptionLimit} символов.`) : null;
