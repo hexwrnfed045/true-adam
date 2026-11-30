@@ -7,7 +7,7 @@ import { canModerate, isUserRole } from "@/lib/roles";
 import type { ApplicationStatus, ApplicationType, User } from "@/types/api";
 import { applicationById, applicationTemplate, createApplication, editApplication, idempotentApplication, listApplications, privatePhoto, reviewApplication, validateApplicationTarget, withdrawApplication } from "./applications";
 import { applicationEditReason } from "@/lib/application-editing";
-import { createSession, deleteSession, hashPassword, ownUser, publicUser, requireAdmin, requireModerator, requireUser, sessionCookie, sessionUser, userByEmail, userById, verifyPassword } from "./auth";
+import { createSession, deleteSession, hashPassword, ownUser, publicUser, requireAdmin, requireModerator, requireUser, sessionCookie, sessionUser, updateUserBlock, updateUserRole, userByEmail, userById, verifyPassword } from "./auth";
 import { database, transaction, uploadsDirectory } from "./db";
 import { ApiFailure, assertOrigin, digest, handle, json, rateLimit, readJson, validated } from "./http";
 import { applicationFingerprint, assertPhotoCount, preparePhotos, prepareSavedPhotos, readMultipart, readPhotoIds } from "./uploads";
@@ -56,6 +56,7 @@ export function profileUpdate(request: Request) { return handle(async () => {
   }
   const updated = transaction(() => {
     const latest = userById(user.id)!;
+    if (latest.is_blocked) throw new ApiFailure(403, "Ваш аккаунт заблокирован.");
     if (newEmail !== undefined) {
       if (latest.email !== current.email || latest.password_hash !== current.password_hash) {
         throw new ApiFailure(409, "Данные для входа изменились. Обновите страницу и повторите попытку.");
@@ -167,9 +168,63 @@ export function adminApplicationPatch(request: Request, context: IdContext) { re
   if (typeof body.expectedUpdatedAt !== "string" || !body.expectedUpdatedAt) throw new ApiFailure(409, "Обновите анкету перед рассмотрением.");
   if (!APPLICATION_STATUSES.includes(status) || !["reviewing", "accepted", "rejected", "waiting"].includes(status)) throw new ApiFailure(422, "Выберите допустимый статус.", { status: "На рассмотрении, принята, отклонена или лист ожидания." }); if (note.length > 2000) throw new ApiFailure(422, "Примечание — не более 2000 символов.", { note: "Сократите примечание." }); return json({ application: reviewApplication(admin, id, status, note, body.expectedUpdatedAt) });
 }); }
-export function adminUsersGet(request: Request) { return handle(() => { requireAdmin(request); const users = database().prepare("SELECT * FROM users ORDER BY created_at DESC").all() as unknown as Parameters<typeof publicUser>[0][]; return json({ users: users.map(publicUser) }); }); }
+const usersPerPage = 20;
+export function adminUsersGet(request: Request) { return handle(() => {
+  requireAdmin(request);
+  const db = database();
+  const query = new URL(request.url).searchParams;
+  type UserRow = Parameters<typeof publicUser>[0];
+
+  if (!["q", "role", "status", "page"].some(key => query.has(key))) {
+    const users = db.prepare("SELECT * FROM users ORDER BY created_at DESC,id DESC").all() as unknown as UserRow[];
+    return json({ users: users.map(publicUser) });
+  }
+
+  const conditions: string[] = [];
+  const args: (string | number)[] = [];
+  const search = query.get("q")?.trim().slice(0, 200).toLowerCase();
+  if (search) {
+    db.function("runway_user_search", { deterministic: true }, (value) => typeof value === "string" ? value.toLowerCase() : "");
+    conditions.push("(instr(runway_user_search(name), ?) > 0 OR instr(lower(email), ?) > 0)");
+    args.push(search, search);
+  }
+  const role = query.get("role");
+  if (role === "user") {
+    conditions.push("role<>'admin'");
+  } else if (role && role !== "all") {
+    if (!isUserRole(role)) throw new ApiFailure(422, "Некорректная роль.");
+    conditions.push("role=?");
+    args.push(role);
+  }
+  const status = query.get("status");
+  if (status && status !== "all") {
+    if (status !== "active" && status !== "blocked") throw new ApiFailure(422, "Некорректный статус пользователя.");
+    conditions.push("is_blocked=?");
+    args.push(status === "blocked" ? 1 : 0);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const { total } = db.prepare(`SELECT COUNT(*) AS total FROM users ${where}`).get(...args) as { total: number };
+  const totalPages = Math.max(1, Math.ceil(total / usersPerPage));
+  const requested = Number(query.get("page"));
+  const page = Number.isSafeInteger(requested) ? Math.max(1, Math.min(requested, totalPages)) : 1;
+  const users = db.prepare(`SELECT * FROM users ${where} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`)
+    .all(...args, usersPerPage, (page - 1) * usersPerPage) as unknown as UserRow[];
+  return json({ users: users.map(publicUser), page, total, totalPages });
+}); }
 export function adminUserPatch(request: Request, context: IdContext) { return handle(async () => {
-  const admin = requireAdmin(request); mutation(request, admin); const { id } = await context.params; const body = await readJson(request); if (!isUserRole(body.role)) throw new ApiFailure(422, "Некорректная роль."); const role = body.role;
-  const user = transaction(() => { const row = userById(id); if (!row) throw new ApiFailure(404, "Пользователь не найден."); if (role !== "admin" && row.role === "admin") { const count = (database().prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get() as { n: number }).n; if (count <= 1) throw new ApiFailure(409, "Нельзя лишить прав последнего администратора."); if (id === admin.id) throw new ApiFailure(409, "Не изменяйте собственные административные права."); } database().prepare("UPDATE users SET role=? WHERE id=?").run(role, id); database().prepare("INSERT INTO audit_log(actor_id,action,target_id,at,details) VALUES(?,?,?,?,?)").run(admin.id, "user.role", id, new Date().toISOString(), role); return publicUser(userById(id)!); }); return json({ user });
+  const admin = requireAdmin(request);
+  mutation(request, admin);
+  const { id } = await context.params;
+  const { action, reason, role } = await readJson(request);
+  if (action === "block") {
+    const blockReason = typeof reason === "string" ? reason : "";
+    return json({ user: transaction(() => updateUserBlock(admin.id, id, blockReason)) });
+  }
+  if (action === "unblock") {
+    return json({ user: transaction(() => updateUserBlock(admin.id, id, null)) });
+  }
+  if (action !== undefined) throw new ApiFailure(422, "Неизвестное действие.");
+  if (!isUserRole(role)) throw new ApiFailure(422, "Некорректная роль.");
+  return json({ user: transaction(() => updateUserRole(admin.id, id, role)) });
 }); }
 export function healthGet() { return handle(() => { database().prepare("SELECT 1").get(); return json({ ok: true }); }); }

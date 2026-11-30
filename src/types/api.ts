@@ -8,7 +8,16 @@ export interface ProfileFields {
   hips: number | null;
   experience: string;
 }
-export interface User extends Partial<ProfileFields> { id: string; name: string; email: string; city: string; role: UserRole; createdAt: string; }
+export interface User extends Partial<ProfileFields> {
+  id: string;
+  name: string;
+  email: string;
+  city: string;
+  role: UserRole;
+  createdAt: string;
+  isBlocked: boolean;
+  blockedReason: string | null;
+}
 export type ApplicationType = "model" | "viewer" | "course" | "collaboration";
 export type ApplicationStatus = "submitted" | "reviewing" | "accepted" | "rejected" | "withdrawn" | "waiting";
 export interface Photo { id: string; url: string; name: string; size: number; type: string; }

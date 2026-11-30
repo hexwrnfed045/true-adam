@@ -18,7 +18,7 @@ function migrate(db: DatabaseSync) {
       if (!applications.some(column => column.name === "age")) db.exec("ALTER TABLE applications ADD COLUMN age INTEGER");
       if (!applications.some(column => column.name === "request_fingerprint")) db.exec("ALTER TABLE applications ADD COLUMN request_fingerprint TEXT NOT NULL DEFAULT ''");
       const users = db.prepare("PRAGMA table_info(users)").all() as { name: string }[];
-      const profileColumns = {
+      const additionalUserColumns = {
         phone: "TEXT NOT NULL DEFAULT ''",
         birth_date: "TEXT NOT NULL DEFAULT ''",
         height: "INTEGER",
@@ -26,8 +26,10 @@ function migrate(db: DatabaseSync) {
         waist: "INTEGER",
         hips: "INTEGER",
         experience: "TEXT NOT NULL DEFAULT ''",
+        is_blocked: "INTEGER NOT NULL DEFAULT 0 CHECK(is_blocked IN (0,1))",
+        blocked_reason: "TEXT",
       };
-      for (const [name, definition] of Object.entries(profileColumns)) {
+      for (const [name, definition] of Object.entries(additionalUserColumns)) {
         if (!users.some(column => column.name === name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
       }
       const definition = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get() as { sql: string };
@@ -40,16 +42,26 @@ function migrate(db: DatabaseSync) {
             created_at TEXT NOT NULL,
             phone TEXT NOT NULL DEFAULT '', birth_date TEXT NOT NULL DEFAULT '',
             height INTEGER, chest INTEGER, waist INTEGER, hips INTEGER,
-            experience TEXT NOT NULL DEFAULT ''
+            experience TEXT NOT NULL DEFAULT '',
+            is_blocked INTEGER NOT NULL DEFAULT 0 CHECK(is_blocked IN (0,1)), blocked_reason TEXT
           );
-          INSERT INTO users_roles_v4(id,name,email,password_hash,city,role,created_at,phone,birth_date,height,chest,waist,hips,experience)
+          INSERT INTO users_roles_v4(id,name,email,password_hash,city,role,created_at,phone,birth_date,height,chest,waist,hips,experience,is_blocked,blocked_reason)
             SELECT id,name,email,password_hash,city,CASE role WHEN 'member' THEN 'viewer' ELSE role END,
-              created_at,phone,birth_date,height,chest,waist,hips,experience FROM users;
+              created_at,phone,birth_date,height,chest,waist,hips,experience,is_blocked,blocked_reason FROM users;
           DROP TABLE users;
           ALTER TABLE users_roles_v4 RENAME TO users;
         `);
       }
       db.exec(`
+        CREATE INDEX IF NOT EXISTS users_created ON users(created_at DESC,id DESC);
+        CREATE INDEX IF NOT EXISTS users_active_admins ON users(id) WHERE role='admin' AND is_blocked=0;
+        CREATE TRIGGER IF NOT EXISTS users_protect_last_admin BEFORE DELETE ON users
+        WHEN OLD.role='admin' AND NOT EXISTS (
+          SELECT 1 FROM users WHERE role='admin' AND id<>OLD.id AND (OLD.is_blocked=1 OR is_blocked=0)
+        )
+        BEGIN
+          SELECT RAISE(ABORT,'Cannot delete the last administrator');
+        END;
         CREATE TABLE IF NOT EXISTS application_templates (
           user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
           type TEXT NOT NULL CHECK(type IN ('model','viewer','course','collaboration')),
@@ -60,7 +72,9 @@ function migrate(db: DatabaseSync) {
       if (db.prepare("PRAGMA foreign_key_check").all().length) {
         throw new Error("Database migration would leave invalid references; changes were rolled back.");
       }
-      db.exec("PRAGMA user_version=5; COMMIT");
+      const version = db.prepare("PRAGMA user_version").get() as { user_version: number };
+      if (version.user_version < 6) db.exec("PRAGMA user_version=6");
+      db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
       throw error;
@@ -86,7 +100,7 @@ export function database() {
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
       password_hash TEXT NOT NULL, city TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'viewer' CHECK(role IN ('viewer','model','organizer','brand','agent','moderator','admin')),
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL, is_blocked INTEGER NOT NULL DEFAULT 0 CHECK(is_blocked IN (0,1)), blocked_reason TEXT
     );
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

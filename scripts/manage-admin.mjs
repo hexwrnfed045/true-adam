@@ -23,9 +23,11 @@ process.env.RUNWAY_DATA_DIR = directory;
 const db = database();
 db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
 try {
-  const user = db.prepare('SELECT id,email,role FROM users WHERE email=? COLLATE NOCASE').get(email);
+  const user = db.prepare('SELECT id,email,role,is_blocked FROM users WHERE email=? COLLATE NOCASE').get(email);
   if (!user) throw new Error('User not found. Register the account through the site first.');
-  if (role !== 'admin' && user.role === 'admin' && db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").get().n <= 1) throw new Error('Cannot remove the last administrator. Promote another account first.');
+  if (role !== 'admin' && user.role === 'admin' && !db.prepare(`
+    SELECT 1 FROM users WHERE role='admin' AND id<>? AND (?=1 OR is_blocked=0) LIMIT 1
+  `).get(user.id, user.is_blocked)) throw new Error('Cannot remove the last administrator. Promote another account first.');
   db.prepare('UPDATE users SET role=? WHERE id=?').run(role, user.id);
   db.prepare('INSERT INTO audit_log(actor_id,action,target_id,at,details) VALUES(?,?,?,?,?)').run('local-cli', 'user.role', user.id, new Date().toISOString(), role);
   db.exec('COMMIT');
