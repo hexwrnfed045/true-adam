@@ -16,6 +16,7 @@ const discoverLinks: NavigationLink[] = [
   { href: "/", label: "Главная" },
   { href: "/models", label: "Модели" },
   { href: "/events", label: "События и показы" },
+  { href: "/feed", label: "Лента" },
   { href: "/shoots", label: "Съёмки" },
   { href: "/backstage", label: "Backstage" },
 ];
@@ -64,7 +65,7 @@ export function Header() {
     ? [{ href: "/account", label: "Кабинет" }]
     : [{ href: "/login", label: "Войти" }, { href: "/register", label: "Регистрация" }];
   if (user && canModerate(user.role)) {
-    accountLinks.push({ href: "/admin", label: user.role === "admin" ? "Управление" : "Модерация" });
+    accountLinks.push({ href: "/admin", label: user.role === "admin" ? "Админ-панель" : "Модерация" });
   }
   const navigationGroups = [
     { title: "Разделы", links: discoverLinks },
@@ -162,6 +163,7 @@ export function Footer() {
           <nav aria-label="Навигация в подвале">
             <Link href="/models">Модели</Link>
             <Link href="/events">События</Link>
+            <Link href="/feed">Лента</Link>
             <Link href="/contact">Сотрудничество</Link>
             <Link href="/account">Кабинет</Link>
           </nav>
