@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { register } from "@/app/login/actions";
-import { applicationReturnPath } from "@/app/login/return-path";
+import { applicationReturnPath, isProgramReturnPath } from "@/app/login/return-path";
 import { AccountForm } from "@/components/account-form";
 import { getCurrentAccount } from "@/server/session";
 import "../login/auth.css";
@@ -15,11 +15,10 @@ export default async function RegisterPage({ searchParams }: PageProps<"/registe
   const { returnTo } = await searchParams;
   const destination = applicationReturnPath(returnTo);
   if (await getCurrentAccount()) redirect(destination ?? "/profile");
-  const introduction = destination === "/feed"
-    ? "Создайте аккаунт, чтобы публиковать посты и комментарии."
-    : destination
-      ? "После регистрации вы вернётесь к выбранной форме."
-      : "Создайте аккаунт, чтобы отправлять заявки и отслеживать их в личном кабинете.";
+  let introduction = "Создайте аккаунт, чтобы отправлять заявки и отслеживать их в личном кабинете.";
+  if (isProgramReturnPath(destination)) introduction = "Создайте аккаунт, чтобы отправить жалобу на событие.";
+  else if (destination === "/feed") introduction = "Создайте аккаунт, чтобы публиковать посты и комментарии.";
+  else if (destination) introduction = "После регистрации вы вернётесь к выбранной форме.";
 
   return (
     <main className="runway-page">

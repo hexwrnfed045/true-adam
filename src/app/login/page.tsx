@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { AccountForm } from "@/components/account-form";
 import { getCurrentAccount } from "@/server/session";
 import { login } from "./actions";
-import { applicationReturnPath } from "./return-path";
+import { applicationReturnPath, isProgramReturnPath } from "./return-path";
 import "./auth.css";
 
 export const metadata: Metadata = {
@@ -15,11 +15,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { returnTo } = await searchParams;
   const destination = applicationReturnPath(returnTo);
   if (await getCurrentAccount()) redirect(destination ?? "/profile");
-  const introduction = destination === "/feed"
-    ? "Войдите, чтобы публиковать посты и комментарии."
-    : destination
-      ? "Войдите, чтобы вернуться к выбранной форме."
-      : "Войдите в личный кабинет Runway Models.";
+  let introduction = "Войдите в личный кабинет Runway Models.";
+  if (isProgramReturnPath(destination)) introduction = "Войдите, чтобы отправить жалобу на событие.";
+  else if (destination === "/feed") introduction = "Войдите, чтобы публиковать посты и комментарии.";
+  else if (destination) introduction = "Войдите, чтобы вернуться к выбранной форме.";
 
   return (
     <main className="runway-page">

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { reportReasons } from "@/data/report-reasons";
 
 type Viewer = "guest" | "user" | "admin";
 type ContentKind = "post" | "comment";
@@ -9,12 +10,6 @@ type Content = { id: string; body: string; authorName: string; createdAt: number
 type Post = Content & { comments: Content[]; commentsCount: number };
 type CommentPage = { items: Content[]; page: number; totalPages: number };
 
-const reasons = [
-  { value: "spam", label: "Спам" },
-  { value: "abuse", label: "Оскорбления или травля" },
-  { value: "inappropriate", label: "Неприемлемый контент" },
-  { value: "other", label: "Другое" },
-];
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -206,7 +201,7 @@ function ContentActions({ kind, id, viewer, onRemoved }: {
                 <label htmlFor={reasonId}>Причина жалобы</label>
                 <select id={reasonId} value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy} required>
                   <option value="" disabled>Выберите причину</option>
-                  {reasons.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                  {reportReasons.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </>
             ) : (

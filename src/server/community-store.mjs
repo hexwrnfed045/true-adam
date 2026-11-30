@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { eventReportDescriptionLimit, eventReportReasons } from "../data/event-report.mjs";
 import { accountTransaction, withAccountDatabase } from "./account-store.mjs";
 import { AdminError, assertActiveAdmin, updateAdminUserInTransaction, writeAdminAudit } from "./admin-account-store.mjs";
 
 /** @typedef {import('node:sqlite').DatabaseSync} Database */
 /** @typedef {"post" | "comment"} ContentType */
+/** @typedef {{type: ContentType, id: string, preview: string} | {type: "event", id: string, preview: string, title: string, description: string}} ReportTarget */
 /** @typedef {{id: string, body: string, authorName: string, createdAt: number}} Content */
 /** @typedef {Content & {comments: Content[], commentsCount: number}} FeedPost */
 const feedPageSize = 10;
@@ -13,6 +15,7 @@ const adminPageSize = 20;
 const dayMs = 86_400_000;
 const calendarDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Qyzylorda", year: "numeric", month: "2-digit", day: "2-digit" });
 const reportReasons = new Set(["spam", "abuse", "inappropriate", "other"]);
+const eventReasons = new Set(eventReportReasons.map(({ value }) => value));
 const reportStatuses = new Set(["new", "reviewed", "rejected"]);
 
 function getPage(requested, total, pageSize) {
@@ -113,23 +116,57 @@ function findActiveContent(db, type, id) {
   return db.prepare(`SELECT body, author_id AS authorId FROM ${table} WHERE id = ? AND deleted_at IS NULL`).get(id);
 }
 
+/** @param {unknown} reason @param {Set<string>} supportedReasons */
+function validateReportReason(reason, supportedReasons) {
+  if (typeof reason !== "string" || !supportedReasons.has(reason)) {
+    throw new AdminError(400, "Выберите причину жалобы.");
+  }
+  return reason;
+}
+
+/** @param {Database} db @param {string} reporterId @param {string} reason @param {ReportTarget} target */
+function insertReport(db, reporterId, reason, target) {
+  const id = randomUUID();
+  const event = target.type === "event" ? target : null;
+  const result = db.prepare(`
+    INSERT INTO community_reports (id, post_id, comment_id, event_id, event_title, reporter_id, reason, preview, description, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
+  `).run(id, target.type === "post" ? target.id : null, target.type === "comment" ? target.id : null,
+    event?.id ?? null, event?.title ?? null, reporterId, reason, target.preview, event?.description ?? null, Date.now());
+  if (!result.changes) {
+    const label = target.type === "event" ? "это мероприятие" : "этот контент";
+    throw new AdminError(409, `Вы уже отправили жалобу на ${label}.`);
+  }
+  return id;
+}
+
 /** @param {string} reporterId @param {unknown} type @param {unknown} targetId @param {unknown} reason */
 export function addReport(reporterId, type, targetId, reason) {
-  if (!isCommunityContentType(type) || typeof targetId !== "string" || typeof reason !== "string" || !reportReasons.has(reason)) {
+  const selectedReason = validateReportReason(reason, reportReasons);
+  if (!isCommunityContentType(type) || typeof targetId !== "string") {
     throw new AdminError(400, "Выберите причину жалобы.");
   }
   return withAccountDatabase((db) => accountTransaction(db, () => {
     requireActiveAccount(db, reporterId);
     const content = findActiveContent(db, type, targetId);
     if (!content) throw new AdminError(404, "Контент уже удалён или недоступен.");
-    const id = randomUUID();
-    const result = db.prepare(`
-      INSERT INTO community_reports (id, post_id, comment_id, reporter_id, reason, preview, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
-    `).run(id, type === "post" ? targetId : null, type === "comment" ? targetId : null,
-      reporterId, reason, Array.from(content.body).slice(0, 300).join(""), Date.now());
-    if (!result.changes) throw new AdminError(409, "Вы уже отправили жалобу на этот контент.");
-    return id;
+    const preview = Array.from(content.body).slice(0, 300).join("");
+    return insertReport(db, reporterId, selectedReason, { type, id: targetId, preview });
+  }));
+}
+
+/** @param {string} reporterId @param {{id: string, title: string, description: string}} event @param {unknown} reason @param {unknown} description */
+export function addEventReport(reporterId, event, reason, description) {
+  const selectedReason = validateReportReason(reason, eventReasons);
+  const details = typeof description === "string" ? description.trim() : "";
+  if (!details || details.length > eventReportDescriptionLimit) {
+    throw new AdminError(400, `Опишите жалобу. Максимум ${eventReportDescriptionLimit} символов.`);
+  }
+  return withAccountDatabase((db) => accountTransaction(db, () => {
+    requireActiveAccount(db, reporterId);
+    return insertReport(db, reporterId, selectedReason, {
+      type: "event", id: event.id, title: event.title, preview: event.description, description: details,
+    });
   }));
 }
 
@@ -165,15 +202,16 @@ export function listCommunityReports(actorId, status, requestedPage) {
     const count = db.prepare(`SELECT COUNT(*) AS size FROM community_reports r ${filter}`).get(...args).size;
     const page = getPage(requestedPage, count, adminPageSize);
     const items = db.prepare(`
-      SELECT r.id, r.reason, r.status, r.preview, r.created_at AS createdAt,
-        CASE WHEN r.post_id IS NULL THEN 'comment' ELSE 'post' END AS targetType,
-        COALESCE(r.post_id, r.comment_id) AS targetId,
+      SELECT r.id, r.reason, r.status, r.preview, r.description, r.created_at AS createdAt,
+        CASE WHEN r.event_id IS NOT NULL THEN 'event' WHEN r.post_id IS NOT NULL THEN 'post' ELSE 'comment' END AS targetType,
+        COALESCE(r.event_id, r.post_id, r.comment_id) AS targetId,
+        r.event_title AS targetTitle,
         (COALESCE(p.deleted_at, c.deleted_at) IS NOT NULL) AS contentDeleted,
         author.id AS authorId, author.name AS authorName, author.is_blocked AS authorBlocked, reporter.name AS reporterName
       FROM community_reports r
       LEFT JOIN community_posts p ON p.id = r.post_id
       LEFT JOIN community_comments c ON c.id = r.comment_id
-      JOIN accounts author ON author.id = COALESCE(p.author_id, c.author_id)
+      LEFT JOIN accounts author ON author.id = COALESCE(p.author_id, c.author_id)
       JOIN accounts reporter ON reporter.id = r.reporter_id
       ${filter} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?
     `).all(...args, adminPageSize, (page.page - 1) * adminPageSize);
@@ -233,13 +271,20 @@ export function resolveCommunityReport(actorId, reportId, action, reason) {
   return withAccountDatabase((db) => accountTransaction(db, () => {
     const actor = assertActiveAdmin(db, actorId);
     const report = db.prepare(`
-      SELECT r.post_id AS postId, r.comment_id AS commentId, r.status, COALESCE(p.author_id, c.author_id) AS authorId
+      SELECT r.post_id AS postId, r.comment_id AS commentId, r.event_id AS eventId, r.event_title AS eventTitle,
+        r.status, COALESCE(p.author_id, c.author_id) AS authorId
       FROM community_reports r LEFT JOIN community_posts p ON p.id = r.post_id
       LEFT JOIN community_comments c ON c.id = r.comment_id WHERE r.id = ?
     `).get(reportId);
     if (!report) throw new AdminError(404, "Жалоба не найдена.");
+    if (report.eventId && action !== "review" && action !== "reject") {
+      throw new AdminError(400, "Жалобу на мероприятие можно отметить рассмотренной или отклонить.");
+    }
     if (report.status !== "new") throw new AdminError(409, "Жалоба уже обработана.");
-    if (action === "delete_content") {
+    if (action === "review" && report.eventId) {
+      db.prepare("UPDATE community_reports SET status = 'reviewed' WHERE id = ?").run(reportId);
+      writeAdminAudit(db, actor, "report_reviewed", "report", reportId, report.eventTitle);
+    } else if (action === "delete_content") {
       const type = report.postId ? "post" : "comment";
       const targetId = report.postId ?? report.commentId;
       removeContent(db, type, targetId);

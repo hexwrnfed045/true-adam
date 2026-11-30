@@ -3,10 +3,16 @@ import { applicationDirections } from "../application-directions";
 const prefix = "/apply?";
 const localEventId = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const modelContactPath = /^\/models\/[a-z0-9]+(?:-[a-z0-9]+)*\/contact$/;
+const programPath = /^\/(?:castings|shows|shoots|events\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/report)?)$/;
+
+export function isProgramReturnPath(value: string | undefined): boolean {
+  return typeof value === "string" && value.trim() === value && programPath.test(value);
+}
 
 export function applicationReturnPath(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 240) return;
-  if (value === "/apply" || value === "/feed" || (value.trim() === value && modelContactPath.test(value))) return value;
+  if (value === "/apply" || value === "/feed" || isProgramReturnPath(value)) return value;
+  if (value.trim() === value && modelContactPath.test(value)) return value;
   if (!value.startsWith(prefix)) return;
 
   const params = new URLSearchParams(value.slice(prefix.length));

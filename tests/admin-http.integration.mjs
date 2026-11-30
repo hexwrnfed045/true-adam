@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import test from "node:test";
+import { programEventIds } from "../src/data/program-event-ids.mjs";
 import { insertAccount, insertSession } from "../src/server/account-store.mjs";
 import { grantAdminByEmail } from "../src/server/admin-account-store.mjs";
 import { listFeed } from "../src/server/community-store.mjs";
@@ -140,8 +141,55 @@ test("production HTTP authorization and moderation", { timeout: 60_000 }, async 
   assert.equal((await expect("/api/admin/reports?status=reviewed", admin, 200)).items[0].contentDeleted, true);
   assert.equal((await expect("/api/admin/reports?status=rejected", admin, 200)).items[0].id, rejected.id);
 
+  const events = [
+    [programEventIds.newFaces, "Новые лица"],
+    [programEventIds.studioLines, "Studio Lines"],
+    [programEventIds.lightStudy, "Свет в студии"],
+  ];
+  const description = "В описании указана другая площадка.\nНа месте организатор подтвердил изменение.";
+  const reportEvent = (targetId, details = ` ${description} `, reason = "wrong_information") => ({
+    method: "POST",
+    body: { targetType: "event", targetId, reason, description: details, targetTitle: "Подмена" },
+  });
+  await expect("/api/reports", undefined, 401, reportEvent(programEventIds.newFaces));
+  await expect("/api/reports", author, 401, reportEvent(programEventIds.newFaces));
+  await expect("/api/reports", reader, 404, reportEvent("unknown-event"));
+  await expect("/api/reports", reader, 400, { method: "POST", body: { targetType: "event", targetId: programEventIds.newFaces, reason: "other" } });
+  await expect("/api/reports", reader, 400, reportEvent(programEventIds.newFaces, " \n "));
+  await expect("/api/reports", reader, 400, reportEvent(programEventIds.newFaces, "я".repeat(2001)));
+  await expect("/api/reports", reader, 400, reportEvent(programEventIds.newFaces, description, "invented_reason"));
+  for (const [targetId] of events) await expect("/api/reports", reader, 201, reportEvent(targetId));
+  await expect("/api/reports", reader, 409, reportEvent(programEventIds.newFaces));
+
+  const eventReports = await expect("/api/admin/reports?status=new", admin, 200);
+  assert.equal(eventReports.total, events.length);
+  assert.equal((await expect("/api/admin/stats", admin, 200)).pendingReports, events.length);
+  assert.equal((await expect("/api/admin/reports", admin, 200)).total, events.length + 2);
+  for (const [targetId, title] of events) {
+    const item = eventReports.items.find((entry) => entry.targetId === targetId);
+    assert.equal(item.targetType, "event");
+    assert.equal(item.targetTitle, title);
+    assert.equal(item.reason, "wrong_information");
+    assert.equal(item.description, description);
+    assert.ok(item.preview);
+    assert.equal(item.authorName, null);
+    assert.equal(item.contentDeleted, false);
+  }
+  const castingReport = eventReports.items.find((item) => item.targetId === programEventIds.newFaces);
+  const showReport = eventReports.items.find((item) => item.targetId === programEventIds.studioLines);
+  const castingReportPath = `/api/admin/reports/${castingReport.id}`;
+  await expect(castingReportPath, reader, 403, { method: "PATCH", body: { action: "review" } });
+  await expect(castingReportPath, admin, 400, { method: "PATCH", body: { action: "delete_content" } });
+  await expect(castingReportPath, admin, 400, { method: "PATCH", body: { action: "block_author", reason: "Причина" } });
+  await expect(castingReportPath, admin, 200, { method: "PATCH", body: { action: "review" } });
+  await expect(castingReportPath, admin, 409, { method: "PATCH", body: { action: "review" } });
+  await expect(`/api/admin/reports/${showReport.id}`, admin, 200, { method: "PATCH", body: { action: "reject" } });
+  assert.ok((await expect("/api/admin/reports?status=reviewed", admin, 200)).items.some((item) => item.id === castingReport.id));
+  assert.equal((await expect("/api/admin/stats", admin, 200)).pendingReports, 1);
+  await expect(`/events/${programEventIds.newFaces}`, undefined, 200);
+
   const audit = await expect("/api/admin/audit", admin, 200);
-  for (const action of ["grant_admin", "report_rejected", "block_user", "report_author_blocked", "content_deleted"]) {
+  for (const action of ["grant_admin", "report_rejected", "block_user", "report_author_blocked", "content_deleted", "report_reviewed"]) {
     assert.ok(audit.items.some((entry) => entry.action === action), action);
   }
 });

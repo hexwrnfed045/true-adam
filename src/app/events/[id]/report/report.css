@@ -1,0 +1,186 @@
+.runway-event-report-page {
+  max-width: 54rem;
+  padding-block: clamp(1.25rem, 5vw, 3.5rem) clamp(3rem, 8vw, 6rem);
+}
+
+.runway-event-report-back {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--runway-muted);
+  font-size: .875rem;
+  text-decoration: underline;
+}
+
+.runway-event-report-header {
+  margin-bottom: clamp(1rem, 3vw, 1.75rem);
+  padding: .875rem 0 1.25rem;
+  border-bottom: 1px solid var(--runway-ink);
+  overflow-wrap: anywhere;
+}
+
+.runway-event-report-header h1 {
+  margin: 0;
+  font-size: clamp(2.25rem, 7vw, 4.25rem);
+  font-weight: 500;
+  letter-spacing: -.055em;
+  line-height: 1.03;
+}
+
+.runway-event-report-header p {
+  margin: .75rem 0 0;
+  color: var(--runway-muted);
+  font-size: clamp(1rem, 2.3vw, 1.2rem);
+}
+
+.runway-event-report-form,
+.runway-event-report-confirmation {
+  display: grid;
+  gap: clamp(1.25rem, 3vw, 1.75rem);
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--runway-line);
+  background: var(--runway-panel);
+}
+
+.runway-event-report-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.runway-event-report-form legend,
+.runway-event-report-description label {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.runway-event-report-form legend {
+  margin-bottom: .65rem;
+  padding: 0;
+}
+
+.runway-event-report-reasons {
+  display: grid;
+  gap: .5rem;
+}
+
+.runway-event-report-reasons label {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: .65rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--runway-line);
+  cursor: pointer;
+  font-size: .9375rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.runway-event-report-reasons label:hover,
+.runway-event-report-reasons label:has(input:checked) {
+  border-color: var(--runway-ink);
+  background-color: var(--runway-canvas);
+}
+
+.runway-event-report-reasons input {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--runway-ink);
+}
+
+.runway-event-report-description {
+  display: grid;
+  min-width: 0;
+  gap: .5rem;
+}
+
+.runway-event-report-description p {
+  margin: 0;
+  color: var(--runway-muted);
+  font-size: .875rem;
+}
+
+.runway-event-report-description textarea {
+  display: block;
+  width: 100%;
+  min-height: 8rem;
+  padding: .75rem;
+  border: 1px solid var(--runway-line);
+  color: var(--runway-ink);
+  resize: vertical;
+}
+
+.runway-event-report-length { justify-self: end; }
+
+.runway-event-report-error {
+  display: grid;
+  gap: .375rem;
+  padding: .75rem .875rem;
+  border-left: 3px solid #8a2827;
+  background: #fff6f5;
+  color: #762221;
+  overflow-wrap: anywhere;
+}
+
+.runway-event-report-error p { margin: 0; }
+.runway-event-report-error a { justify-self: start; text-decoration: underline; }
+
+.runway-event-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.25rem;
+}
+
+.runway-event-report-actions a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--runway-muted);
+  text-decoration: underline;
+}
+
+.runway-event-report-primary {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  padding: .625rem 1.125rem;
+  border: 1px solid var(--runway-ink);
+  background: var(--runway-ink);
+  color: var(--runway-panel);
+  cursor: pointer;
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+}
+
+.runway-event-report-primary:hover:not(:disabled) {
+  background: var(--runway-panel);
+  color: var(--runway-ink);
+}
+
+.runway-event-report-primary:disabled { cursor: default; opacity: .6; }
+
+.runway-event-report-confirmation { gap: .75rem; }
+
+.runway-event-report-confirmation h2 {
+  margin: 0;
+  font-size: clamp(1.375rem, 4vw, 1.75rem);
+  font-weight: 700;
+}
+
+.runway-event-report-confirmation p { margin: 0 0 .25rem; }
+
+@media (min-width: 46rem) {
+  .runway-event-report-reasons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 34rem) {
+  .runway-event-report-actions > button { width: 100%; }
+}

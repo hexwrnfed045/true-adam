@@ -31,13 +31,15 @@ export type ReportStatus = "new" | "reviewed" | "rejected";
 
 export type Report = {
   id: string;
-  targetType: ContentType;
+  targetType: ContentType | "event";
   targetId: string;
+  targetTitle: string | null;
   reason: string;
+  description: string | null;
   status: ReportStatus;
   preview: string;
-  authorId: string;
-  authorName: string;
+  authorId: string | null;
+  authorName: string | null;
   authorBlocked: boolean;
   reporterName: string;
   createdAt: number;

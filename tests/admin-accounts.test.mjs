@@ -17,6 +17,7 @@ import {
   listAdminUsers,
   updateAdminUser,
 } from "../src/server/admin-account-store.mjs";
+import { addComment, addPost, addReport, listCommunityReports } from "../src/server/community-store.mjs";
 
 const cliPath = fileURLToPath(new URL("../src/server/grant-admin.mjs", import.meta.url));
 
@@ -109,6 +110,76 @@ test("a normal account cannot access admin data or change roles", (t) => {
   assert.throws(() => updateAdminUser("viewer", "viewer", { action: "grant" }), { status: 403 });
   assert.throws(() => updateAdminUser("viewer", "owner", { action: "block", reason: "Тест" }), { status: 403 });
   assert.equal(listAdminAudit("owner").total, 1);
+});
+
+test("the event report migration preserves post and comment reports", (t) => {
+  temporaryData(t);
+  addAccount("owner");
+  addAccount("viewer");
+  grant("owner@example.com");
+  const postId = addPost("owner", "Исходная публикация");
+  const commentId = addComment("owner", postId, "Исходный комментарий");
+
+  withAccountDatabase((db) => {
+    db.exec(`
+      DROP TABLE community_reports;
+      CREATE TABLE community_reports (
+        id TEXT PRIMARY KEY,
+        post_id TEXT REFERENCES community_posts(id),
+        comment_id TEXT REFERENCES community_comments(id),
+        reporter_id TEXT NOT NULL REFERENCES accounts(id),
+        reason TEXT NOT NULL CHECK (reason IN ('spam', 'abuse', 'inappropriate', 'other')),
+        status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'reviewed', 'rejected')),
+        preview TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        CHECK ((post_id IS NULL) <> (comment_id IS NULL)),
+        UNIQUE (reporter_id, post_id),
+        UNIQUE (reporter_id, comment_id)
+      ) STRICT;
+      CREATE INDEX community_reports_recent ON community_reports (created_at DESC, id DESC);
+      CREATE INDEX community_reports_status ON community_reports (status, created_at DESC, id DESC);
+      CREATE INDEX community_reports_post ON community_reports (post_id) WHERE status = 'new';
+      CREATE INDEX community_reports_comment ON community_reports (comment_id) WHERE status = 'new';
+      PRAGMA user_version = 3;
+    `);
+    const insert = db.prepare("INSERT INTO community_reports VALUES (?, ?, ?, 'viewer', 'spam', ?, ?, ?)");
+    insert.run("legacy-post", postId, null, "new", "Исходная публикация", 1000);
+    insert.run("legacy-comment", null, commentId, "rejected", "Исходный комментарий", 1001);
+  });
+
+  const reports = listCommunityReports("owner", null, 1).items;
+  assert.deepEqual(reports.map(({ id, targetId, targetType, status, preview }) => ({ id, targetId, targetType, status, preview })), [
+    { id: "legacy-comment", targetId: commentId, targetType: "comment", status: "rejected", preview: "Исходный комментарий" },
+    { id: "legacy-post", targetId: postId, targetType: "post", status: "new", preview: "Исходная публикация" },
+  ]);
+  assert.throws(() => addReport("viewer", "post", postId, "other"), { status: 409 });
+  assert.throws(() => addReport("viewer", "comment", commentId, "other"), { status: 409 });
+});
+
+test("adding report descriptions preserves earlier event complaints", (t) => {
+  temporaryData(t);
+  addAccount("owner");
+  addAccount("viewer");
+  grant("owner@example.com");
+
+  withAccountDatabase((db) => db.exec(`
+    INSERT INTO community_reports (id, event_id, event_title, reporter_id, reason, status, preview, created_at)
+    VALUES ('legacy-event', 'runway-new-faces', 'Новые лица', 'viewer', 'spam', 'reviewed', 'Описание события', 1000);
+    CREATE TABLE old_reports AS
+      SELECT id, post_id, comment_id, event_id, event_title, reporter_id, reason, status, preview, created_at
+      FROM community_reports;
+    DROP TABLE community_reports;
+    ALTER TABLE old_reports RENAME TO community_reports;
+    PRAGMA user_version = 4;
+  `));
+
+  const { items } = listCommunityReports("owner", "reviewed", 1);
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0], {
+    id: "legacy-event", targetType: "event", targetId: "runway-new-faces", targetTitle: "Новые лица",
+    reason: "spam", status: "reviewed", preview: "Описание события", description: null, createdAt: 1000,
+    authorId: null, authorName: null, authorBlocked: false, reporterName: "viewer", contentDeleted: false,
+  });
 });
 
 test("blocking denies new sessions and revokes existing sessions permanently", (t) => {

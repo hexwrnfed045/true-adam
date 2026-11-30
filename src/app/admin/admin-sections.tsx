@@ -1,5 +1,7 @@
 import Image from "next/image";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { eventReportReasons } from "@/data/event-report.mjs";
 import { AdminDate, AdminTable, Badge, Cell, Pagination, RequestState } from "./admin-controls";
 import {
   adminListPath, useAdminResource, type AdminAction, type AuditRecord, type Content,
@@ -175,16 +177,33 @@ const reportStatuses: Record<ReportStatus, { label: string; tone: "green" | "amb
   rejected: { label: "Отклонена", tone: "neutral" },
 };
 const contentLabels = { post: "Пост", comment: "Комментарий" };
+const reportTargetLabels = { ...contentLabels, event: "Мероприятие" };
+
+function reportReasonLabel({ targetType, reason }: Report) {
+  const eventReason = targetType === "event"
+    ? eventReportReasons.find(({ value }) => value === reason)
+    : undefined;
+  return eventReason?.label ?? reportReasons[reason] ?? reason;
+}
 
 function reportActions(report: Report, currentAccountId: string): AdminAction[] {
   const path = `/api/admin/reports/${encodeURIComponent(report.id)}`;
-  const actions: AdminAction[] = [{
+  const reject: AdminAction = {
     path,
     action: "reject",
     label: "Отклонить жалобу",
     description: "Статус жалобы изменится на «Отклонена».",
     success: "Жалоба отклонена.",
-  }];
+  };
+  if (report.targetType === "event") return [{
+    path,
+    action: "review",
+    label: "Отметить рассмотренной",
+    description: "Статус жалобы изменится на «Рассмотрена».",
+    success: "Жалоба рассмотрена.",
+  }, reject];
+
+  const actions = [reject];
   if (!report.contentDeleted) actions.unshift({
     path,
     action: "delete_content",
@@ -193,7 +212,7 @@ function reportActions(report: Report, currentAccountId: string): AdminAction[] 
     success: "Контент удалён, жалоба рассмотрена.",
     danger: true,
   });
-  if (!report.authorBlocked && report.authorId !== currentAccountId) actions.push({
+  if (report.authorId && report.authorName && !report.authorBlocked && report.authorId !== currentAccountId) actions.push({
     path,
     action: "block_author",
     label: "Заблокировать автора",
@@ -230,16 +249,26 @@ export function AdminReports({ revision, reload, currentAccountId, onAction }: A
       {!result || "error" in result ? <RequestState error={result?.error} onRetry={reload} /> : (
         <>
           {result.data.items.length === 0 ? <p className="admin-empty">Жалоб нет.</p> : (
-            <AdminTable headers={reportColumns} label="Жалобы на контент">
+            <AdminTable headers={reportColumns} label="Жалобы">
               {result.data.items.map((report) => (
                 <tr key={report.id} role="row">
                   <Cell label="Контент" className="admin-preview-cell">
-                    <strong>{contentLabels[report.targetType]}</strong>
-                    <small>{report.authorName}</small>
+                    <strong>{reportTargetLabels[report.targetType]}</strong>
+                    {report.targetType === "event" ? (
+                      <Link className="admin-event-title" href={`/events/${encodeURIComponent(report.targetId)}`}>
+                        {report.targetTitle ?? "Открыть мероприятие"}
+                      </Link>
+                    ) : report.authorName && <small>{report.authorName}</small>}
                     {report.preview && <blockquote className="admin-preview">{report.preview}</blockquote>}
                     {report.contentDeleted && <Badge tone="red">Контент удалён</Badge>}
+                    {report.description && (
+                      <div className="admin-report-description">
+                        <strong>Описание жалобы</strong>
+                        <p>{report.description}</p>
+                      </div>
+                    )}
                   </Cell>
-                  <Cell label="Причина">{reportReasons[report.reason] ?? report.reason}</Cell>
+                  <Cell label="Причина">{reportReasonLabel(report)}</Cell>
                   <Cell label="Жалоба от">{report.reporterName}<small><AdminDate timestamp={report.createdAt} /></small></Cell>
                   <Cell label="Статус"><Badge tone={reportStatuses[report.status].tone}>{reportStatuses[report.status].label}</Badge></Cell>
                   <Cell label="Действия">
@@ -300,11 +329,12 @@ const auditActions: Record<string, string> = {
   block_user: "Пользователь заблокирован",
   unblock_user: "Пользователь разблокирован",
   content_deleted: "Контент удалён",
+  report_reviewed: "Жалоба рассмотрена",
   report_rejected: "Жалоба отклонена",
   report_author_blocked: "Автор заблокирован по жалобе",
   report_content_deleted: "Контент удалён по жалобе",
 };
-const auditTargets: Record<string, string> = { ...contentLabels, user: "Аккаунт", report: "Жалоба" };
+const auditTargets: Record<string, string> = { ...reportTargetLabels, user: "Аккаунт", report: "Жалоба" };
 const auditColumns = ["Когда", "Кто", "Действие", "Объект"];
 
 export function AdminAudit({ revision, reload }: AdminSource) {

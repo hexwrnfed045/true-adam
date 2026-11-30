@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { programApplicationHref, programTargets } from "@/app/apply/program-target";
-import { ProgramStatusBadge } from "@/components/program-page";
+import { ProgramReportLink, ProgramStatusBadge } from "@/components/program-page";
 import { formatProgramDate, getProgramDates, getRunwayProgramDetails } from "@/data/program";
 import { getRequestAccess, requestAccessMessages } from "@/data/request-access";
 import { getCurrentAccount } from "@/server/session";
@@ -41,6 +41,7 @@ export default async function EventPage({ params }: EventPageProps) {
         <div className="runway-event-meta">
           <p className="runway-label">Вымышленное мероприятие</p>
           <ProgramStatusBadge status={entry.status} />
+          <ProgramReportLink eventId={entry.id} title={entry.title} />
         </div>
         <h1>{entry.title}</h1>
         <p>{entry.description}</p>

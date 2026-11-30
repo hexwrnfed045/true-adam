@@ -27,6 +27,8 @@
   margin-bottom: .875rem;
 }
 
+.runway-event-meta > .runway-program-report-link { margin-inline-start: auto; }
+
 .runway-event-heading h1 {
   margin: 0;
   font-size: clamp(2.65rem, 6.6vw, 6rem);

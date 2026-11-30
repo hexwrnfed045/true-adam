@@ -150,6 +150,17 @@
   color: var(--runway-ink);
 }
 
+.runway-program-report-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--runway-muted);
+  font-size: .875rem;
+  text-decoration: underline;
+}
+
+.runway-program-report-link:hover { color: var(--runway-ink); }
+
 .runway-program-empty {
   display: grid;
   justify-items: start;

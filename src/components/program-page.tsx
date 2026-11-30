@@ -25,6 +25,14 @@ export function ProgramStatusBadge({ status }: { status: ProgramStatus }) {
   return <span className="runway-program-status" data-status={status}>{statusLabels[status]}</span>;
 }
 
+export function ProgramReportLink({ eventId, title }: { eventId: string; title: string }) {
+  return (
+    <Link className="runway-program-report-link" href={`/events/${eventId}/report`} aria-label={`Пожаловаться на событие «${title}»`}>
+      Пожаловаться
+    </Link>
+  );
+}
+
 function ProgramDates({ entry }: { entry: ActiveRunwayProgramEntry }) {
   const { startsOn, endsOn, opensOn, closesOn } = getProgramDates(entry);
   return (
@@ -79,6 +87,7 @@ function ProgramCard({
               {action.label}
             </Link>
           ))}
+          <ProgramReportLink eventId={entry.id} title={entry.title} />
         </div>
       </article>
     </li>
