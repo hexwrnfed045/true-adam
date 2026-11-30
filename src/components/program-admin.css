@@ -1,0 +1,44 @@
+.program-admin-tabs {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1.25rem;
+}
+
+.program-admin-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.program-admin-filters > .MuiTextField-root {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.program-admin-filters > .MuiTextField-root:first-child { flex-basis: 12rem; }
+.program-admin-statuses { display: flex; flex-wrap: wrap; gap: .3rem; }
+
+.program-admin-editor {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.program-admin-editor .program-admin-editor-content { padding-top: .65rem; }
+
+.program-admin-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.program-admin-field-wide { grid-column: 1 / -1; }
+
+@media (max-width: 660px) {
+  .program-admin-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 420px) {
+  .program-admin-filters > .MuiTextField-root:first-child { flex-basis: 100%; }
+}

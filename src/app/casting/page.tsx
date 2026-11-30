@@ -1,14 +1,19 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { RequestForm, FormImage } from "@/components/request-form";
 import { EventReportLink } from "@/components/events/EventReportLink";
-import { events, formatEventDate, getEventStatus, getToday, isEventAvailable, isViewerRegistrationAvailable } from "@/data/events";
-import { courses, isCourseAvailable } from "@/data/courses";
+import { formatEventDate, getEventStatus, getToday, isEventAvailable, isViewerRegistrationAvailable } from "@/data/events";
+import { isCourseAvailable } from "@/data/courses";
+import { listProgramCourses, listProgramEvents } from "@/lib/server/program";
 
 export const metadata = { title: "Кастинги и заявки" };
 
 export default async function CastingPage({ searchParams }: PageProps<"/casting">) {
+  await connection();
   const { event: eventId, course: courseId, role } = await searchParams;
   const today = getToday();
+  const events = listProgramEvents();
+  const courses = listProgramCourses();
   const viewer = role === "viewer";
   const event = events.find(item => item.id === eventId);
   const course = courses.find(item => item.id === courseId);
@@ -28,7 +33,7 @@ export default async function CastingPage({ searchParams }: PageProps<"/casting"
     else if (status === "Отменено") unavailable = "Событие отменено.";
     else if (status === "Завершено") unavailable = "Событие уже прошло.";
     else if (viewer && status === "Открыт набор") unavailable = "Запись зрителей на это событие недоступна.";
-    else if (course) unavailable = "Группа уже начала обучение.";
+    else if (course) unavailable = course.registrationClosed ? "Запись на курс закрыта." : "Группа уже начала обучение.";
 
     return (
       <main id="main-content" className="page-shell form-page targeted-application">
@@ -39,7 +44,7 @@ export default async function CastingPage({ searchParams }: PageProps<"/casting"
           {!invalid && course && <p><time dateTime={course.date}>Старт {formatEventDate(course.date)}</time> · {course.format}</p>}
           {canApply && viewer && <p>После отправки записи её статус появится в личном кабинете.</p>}
         </header>
-        {canApply ? <><Link className="editorial-link targeted-application-back" href={destination}>{backLabel}</Link><RequestForm /></> :
+        {canApply ? <><Link className="editorial-link targeted-application-back" href={destination}>{backLabel}</Link><RequestForm events={events} courses={courses} /></> :
           <section className="targeted-application-notice">
             <p>{unavailable}</p>
             {!invalid && event && <Link className="editorial-link" href={`/events/${event.id}`}>О событии</Link>}
@@ -74,7 +79,7 @@ export default async function CastingPage({ searchParams }: PageProps<"/casting"
           </div>}
           <FormImage />
         </aside>
-        <RequestForm />
+        <RequestForm events={events} courses={courses} />
       </div>
     </main>
   );

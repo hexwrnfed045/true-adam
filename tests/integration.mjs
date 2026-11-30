@@ -528,6 +528,87 @@ async function runSuite() {
   const auditItems = (await request('moderation actions in audit', '/api/admin/community?section=audit', { actor: admin })).data.items;
   for (const action of ['report_author_blocked', 'content_deleted', 'report_reviewed']) assert.ok(auditItems.some(item => item.action === action));
 
+  const programPath = '/api/admin/program';
+  await request('guest cannot read the program editor', programPath, { expected: 403 });
+  await request('moderator cannot change public events', programPath, { method: 'POST', actor: moderator, body: {}, expected: 403 });
+  await request('member cannot change public events', programPath, { method: 'PATCH', actor: bob, body: {}, expected: 403 });
+  const initialProgram = (await request('admin can read the existing program', programPath, { actor: admin })).data.items;
+  assert.ok(initialProgram.some(item => item.kind === 'event' && item.data.id === events[0].id));
+  assert.ok(initialProgram.some(item => item.kind === 'course' && item.data.id === courses[0].id));
+  const eventForm = {
+    title: 'Кастинг проверка управления', date: '2040-04-20', deadline: '2040-04-18', time: '18:30', city: 'Алматы',
+    venue: 'Тестовая студия', organizer: 'Runway', type: 'Кастинг', image: '/images/hero-runway.jpg',
+    openToPublic: false, seats: 0, status: 'Открыт набор', description: 'Описание программы из админки.', requirements: ['Принести портфолио'],
+  };
+  await request('program refuses invalid dates', programPath, { method: 'POST', actor: admin,
+    body: { kind: 'event', data: { ...eventForm, date: '2040-02-30' } }, expected: 422 });
+  await request('program refuses images outside site assets', programPath, { method: 'POST', actor: admin,
+    body: { kind: 'event', data: { ...eventForm, image: 'https://other.invalid/portrait.jpg' } }, expected: 422 });
+
+  async function createProgram(kind, data, archived = false) {
+    return (await request(`admin creates ${kind} ${data.title}`, programPath, { method: 'POST', actor: admin,
+      body: { kind, data, archived }, expected: 201 })).data.item;
+  }
+  function programChange(item, action, data) {
+    return { kind: item.kind, id: item.data.id, expectedUpdatedAt: item.updatedAt, action, ...(data && { data }) };
+  }
+  async function changeProgram(label, item, action, data, expected = 200) {
+    return (await request(label, programPath, { method: 'PATCH', actor: admin,
+      body: programChange(item, action, data), expected })).data.item;
+  }
+
+  const castingDraft = await createProgram('event', eventForm, true);
+  const castingRoute = `/events/${castingDraft.data.id}`;
+  await requestHTML('program draft is hidden from public details', castingRoute, 404);
+  const castingLive = await changeProgram('admin publishes casting draft', castingDraft, 'restore');
+  assert.equal(castingLive.archived, false);
+  assert.match(await requestHTML('published casting appears in the casting list', '/casting'), /Кастинг проверка управления/);
+  const renamedCasting = await changeProgram('admin changes venue and casting title', castingLive, 'update', {
+    ...eventForm, title: 'Кастинг после редактирования', venue: 'Новая площадка кастинга',
+  });
+  assert.match(await requestHTML('casting details read the saved program', castingRoute), /Новая площадка кастинга/);
+  await changeProgram('program rejects a stale save', castingLive, 'update', eventForm, 409);
+  await request('managed events may be reported', '/api/reports', { method: 'POST', actor: alice,
+    body: eventBody(castingDraft.data.id), expected: 201 });
+  await changeProgram('admin archives a casting', renamedCasting, 'archive');
+  await requestHTML('archived casting details are unavailable', castingRoute, 404);
+  await requestHTML('archived casting report form is unavailable', `${castingRoute}/report`, 404);
+  await request('archived casting cannot receive applications', '/api/applications', { method: 'POST', actor: alice,
+    body: form(alice, { targetId: castingDraft.data.id }), expected: 422 });
+
+  const shootTitle = 'Съёмка из редактора программы';
+  await createProgram('event', { ...eventForm, title: shootTitle, type: 'Съёмка' });
+  assert.match(await requestHTML('new shoot appears in the shooting program', '/shoots'), /Съёмка из редактора программы/);
+  const showForm = { ...eventForm, title: 'Показ из редактора программы', type: 'Показ', seats: 2, openToPublic: true };
+  const show = await createProgram('event', showForm);
+  const booking = (await request('viewer may book a show created in the editor', '/api/applications', { method: 'POST', actor: bob,
+    body: form(bob, { ...plainFields, type: 'viewer', targetId: show.data.id }, []), expected: 201 })).data.application;
+  const closedShow = await changeProgram('admin closes new show registration', show, 'update', { ...showForm, status: 'Закрыто' });
+  assert.equal(closedShow.data.status, 'Закрыто');
+  const closedBooking = (await request('existing application reflects closed registration', `/api/applications/${booking.id}`, { actor: bob })).data.application;
+  assert.match(closedBooking.editReason, /закрыт/);
+  await request('closed registration prevents author changes', `/api/applications/${booking.id}`, { method: 'PATCH', actor: bob, body: editForm(bob, booking), expected: 409 });
+  await changeProgram('admin archives the show while preserving the application', closedShow, 'archive');
+  assert.equal((await request('existing show application survives archival', `/api/applications/${booking.id}`, { actor: bob })).data.application.id, booking.id);
+
+  const courseForm = {
+    title: 'Курс из редактора программы', date: '2040-04-20', duration: '4 недели', price: '25 000 ₸', image: '/images/academy-01.jpg',
+    description: 'Программа обучения из админки.', teacher: 'Преподаватель Runway', format: 'Очно', program: ['Позирование'],
+    schedule: ['Суббота, 12:00'], registrationClosed: false,
+  };
+  const managedCourse = await createProgram('course', courseForm);
+  assert.match(await requestHTML('managed course appears on academy page', '/academy'), /Курс из редактора программы/);
+  const enrolled = (await request('member enrols in a course created in the editor', '/api/applications', { method: 'POST', actor: alice,
+    body: form(alice, { ...plainFields, type: 'course', targetId: managedCourse.data.id, description: 'Хочу освоить позирование.' }, []), expected: 201 })).data.application;
+  assert.equal(enrolled.title, courseForm.title);
+  await changeProgram('admin closes enrolment for a future course', managedCourse, 'update', { ...courseForm, registrationClosed: true });
+  await request('closed future course cannot receive enrolment', '/api/applications', { method: 'POST', actor: bob,
+    body: form(bob, { ...plainFields, type: 'course', targetId: managedCourse.data.id, description: 'Хочу освоить позирование.' }, []), expected: 422 });
+  const programAudit = (await request('program changes appear in the audit', '/api/admin/community?section=audit', { actor: admin })).data.items;
+  for (const action of ['program.event.created', 'program.event.updated', 'program.event.archived', 'program.event.restored', 'program.course.updated']) {
+    assert.ok(programAudit.some(item => item.action === action), `Missing ${action} audit entry`);
+  }
+
   const editedPersistence = await editingChecks();
 
   for (const role of [...publicRoles, 'moderator', 'admin', 'viewer']) {
@@ -594,6 +675,8 @@ async function runSuite() {
   const port = Number(new URL(base).port);
   await stopServer();
   await startServer(port);
+  assert.match(await requestHTML('managed shoot survives server restart', '/shoots'), /Съёмка из редактора программы/);
+  await requestHTML('archived casting remains hidden after restart', castingRoute, 404);
   const editedAfterRestart = (await request('edited application and replacement photo survive restart', `/api/applications/${editedPersistence.current.id}`, { actor: editedPersistence.owner })).data.application;
   assert.deepEqual(editedAfterRestart, editedPersistence.current);
   assert.deepEqual((await request('saved application template survives restart', '/api/application-template?type=model', { actor: editedPersistence.owner })).data.application, editedPersistence.current);

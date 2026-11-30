@@ -22,6 +22,10 @@ function validDate(value: string) {
 export function defaultEventQuery(today: string): EventQuery {
   return { q: "", city: "all", type: "all", status: "all", period: "upcoming", from: "", to: "", sort: "asc", view: "list", month: today.slice(0, 7) };
 }
+
+export function eventCities(events: readonly { city: string }[]) {
+  return Array.from(new Set(events.map(event => event.city))).sort();
+}
 export function parseEventQuery(query: Pick<URLSearchParams, "get">, today: string, cities: readonly string[] = ["Алматы", "Астана"]): EventQuery {
   const result = defaultEventQuery(today);
   result.q = (query.get("q") || "").replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 120);
@@ -56,12 +60,12 @@ export function eventResultsHref(state: EventQuery, today: string) {
   return `/events/${query ? `?${query}` : ""}`;
 }
 /** Only the local event index may be used as a return destination. */
-export function safeEventReturnTo(value: string | undefined, today: string) {
+export function safeEventReturnTo(value: string | undefined, today: string, cities?: readonly string[]) {
   if (!value || value.length > 2500 || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/events/";
   try {
     const url = new URL(value, "https://runway.local");
     if (url.origin !== "https://runway.local" || url.pathname.replace(/\/$/, "") !== "/events") return "/events/";
-    return eventResultsHref(parseEventQuery(url.searchParams, today), today);
+    return eventResultsHref(parseEventQuery(url.searchParams, today, cities), today);
   } catch { return "/events/"; }
 }
 export function eventDetailHref(id: string, returnTo?: string) {

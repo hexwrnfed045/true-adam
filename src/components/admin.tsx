@@ -13,6 +13,7 @@ import { ApplicationDetails, formatTimestamp, StatusChip } from './application-d
 import { useSession } from './session-provider';
 import { ApplicationFilterControls } from './application-filters';
 import { CommunityAdmin } from './community-admin';
+import { ProgramAdmin } from './program-admin';
 import { Arrow } from './site-shell';
 import './forms.css';
 import './community-admin.css';
@@ -20,6 +21,7 @@ import './community-admin.css';
 const sections = {
   overview: 'Главная',
   applications: 'Заявки',
+  program: 'Программа',
   users: 'Пользователи',
   reports: 'Жалобы',
   content: 'Контент',
@@ -175,7 +177,7 @@ function AdminWorkspace({ user }: { user: User }) {
     </section>
     {isAdmin && section !== 'applications' &&
       <section aria-labelledby={`community-section-${section}`}>
-        <CommunityAdmin key={section} section={section} user={user} />
+        {section === 'program' ? <ProgramAdmin /> : <CommunityAdmin key={section} section={section} user={user} />}
       </section>}
   </>;
 
@@ -183,7 +185,7 @@ function AdminWorkspace({ user }: { user: User }) {
     <div className="page-heading">
       <p className="eyebrow">RUNWAY / КОМАНДА АГЕНТСТВА</p>
       <h1>{isAdmin ? 'Управление платформой.' : 'Модерация заявок.'}</h1>
-      <p>{isAdmin ? 'Заявки, аккаунты и модерация сообщества.' : 'Проверяйте анкеты и фотографии, сохраняйте решения и отвечайте участникам.'}</p>
+      <p>{isAdmin ? 'Программа, заявки, аккаунты и модерация сообщества.' : 'Проверяйте анкеты и фотографии, сохраняйте решения и отвечайте участникам.'}</p>
     </div>
     <div className="account-toolbar">
       <span className="tag">{ROLE_LABELS[user.role]}</span>

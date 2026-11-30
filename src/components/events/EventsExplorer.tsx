@@ -3,18 +3,17 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { IconButton, MenuItem, TextField, ToggleButton, ToggleButtonGroup } from "@mui/material";
-import { events, formatEventDate, getEventStatus } from "@/data/events";
+import { formatEventDate, getEventStatus, type RunwayEvent } from "@/data/events";
 import EventCard from "./EventCard";
 import CalendarDownload from "./CalendarDownload";
-import { defaultEventQuery, eventDetailHref, eventResultsHref, parseEventQuery, type EventPeriod, type EventQuery } from "./event-query";
+import { defaultEventQuery, eventCities, eventDetailHref, eventResultsHref, parseEventQuery, type EventPeriod, type EventQuery } from "./event-query";
 import "./events.css";
 
-const cities = Array.from(new Set(events.map(event => event.city))).sort();
 function shiftCalendarMonth(month: string, direction: number) {
   const [year, monthNumber] = month.split("-").map(Number);
   return new Date(Date.UTC(year, monthNumber - 1 + direction, 1)).toISOString().slice(0, 7);
 }
-function matchingEvents(state: EventQuery, today: string) {
+function matchingEvents(events: readonly RunwayEvent[], state: EventQuery, today: string) {
   const invalidDates = !!state.from && !!state.to && state.from > state.to;
   return events.filter(event => {
     const status = getEventStatus(event, today);
@@ -29,10 +28,11 @@ function matchingEvents(state: EventQuery, today: string) {
   });
 }
 
-export default function EventsExplorer({ today }: { today: string }) {
+export default function EventsExplorer({ events, today }: { events: readonly RunwayEvent[]; today: string }) {
   const query = useSearchParams();
+  const cities = eventCities(events);
   const parsed = parseEventQuery(query, today, cities);
-  const filtered = matchingEvents(parsed, today);
+  const filtered = matchingEvents(events, parsed, today);
   // A shared search link without a month opens the first matching month. An explicit
   // month always wins, including a deliberately empty month reached by manual paging.
   const initialMonth = parsed.view === "calendar" && !query.has("month") && !filtered.some(event => event.date.startsWith(parsed.month)) && filtered[0] ? filtered[0].date.slice(0, 7) : parsed.month;
@@ -55,7 +55,7 @@ export default function EventsExplorer({ today }: { today: string }) {
   }
   function update(patch: Partial<EventQuery>, focusMatchingMonth = true) {
     const next = { ...state, ...patch };
-    const matches = matchingEvents(next, today);
+    const matches = matchingEvents(events, next, today);
     if (focusMatchingMonth && next.view === "calendar" && !matches.some(event => event.date.startsWith(next.month)) && matches[0]) next.month = matches[0].date.slice(0, 7);
     write(next);
   }
@@ -103,7 +103,7 @@ export default function EventsExplorer({ today }: { today: string }) {
         <p className="calendar-mobile-note muted">В этом месяце: {monthEvents.length}. Всего по фильтрам: {filtered.length}. Скачивание .ics включает только события отображаемого месяца.</p>
       </section>}
       </div>
-      <p className="events-demo-note muted">События, команды и площадки — редакционные примеры. Заявки сохраняются на сервере сайта; участие в реальном мероприятии требует отдельного подтверждения организатора.</p>
+      <p className="events-demo-note muted">Следите за статусом заявок в личном кабинете. Участие подтверждает организатор.</p>
       <aside className="events-bottom-cta"><div><h2>Стать моделью</h2></div><Link href="/casting" className="button button-dark">Подать анкету модели <span aria-hidden="true">↗</span></Link></aside>
     </main>
   );

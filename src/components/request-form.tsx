@@ -4,8 +4,8 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Alert, Button, Checkbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Skeleton, TextField } from '@mui/material';
-import { events, formatEventDate, getToday, isEventAvailable, isViewerRegistrationAvailable } from '@/data/events';
-import { courses, isCourseAvailable } from '@/data/courses';
+import { formatEventDate, getToday, isEventAvailable, isViewerRegistrationAvailable, type RunwayEvent } from '@/data/events';
+import { isCourseAvailable, type Course } from '@/data/courses';
 import { models } from '@/data/models';
 import type { Application, ApplicationType, Photo, User } from '@/types/api';
 import { api, ApiError, jsonRequest } from '@/lib/client-api';
@@ -25,7 +25,10 @@ function PhotoPreview({ file, remove }: { file: File; remove: () => void }) {
 }
 function FormSkeleton() { return <div className="form-skeleton" aria-busy="true" aria-label="Загрузка формы"><Skeleton height={54} /><Skeleton height={80} /><Skeleton height={80} /><Skeleton height={150} /></div>; }
 
-function ApplicationForm({ contact }: { contact: boolean }) {
+type ProgramOptions = { events: readonly RunwayEvent[]; courses: readonly Course[] };
+type ApplicationFormProps = ProgramOptions & { contact: boolean };
+
+function ApplicationForm({ contact, events, courses }: ApplicationFormProps) {
   const query = useSearchParams();
   const { user, loading, error: sessionError, refresh, acceptUser } = useSession();
   const userId = user?.id;
@@ -75,7 +78,10 @@ function ApplicationForm({ contact }: { contact: boolean }) {
   const eligibleEvents = events.filter(item => viewer ? isViewerRegistrationAvailable(item, today) : isEventAvailable(item, today));
   const eligibleCourses = courses.filter(item => isCourseAvailable(item, today));
   const invalidReference = contact ? !!query.get('model') && !initialModel : (!!query.get('event') && !initialEvent) || (!!query.get('course') && !initialCourse) || (!!query.get('event') && !!query.get('course'));
-  const unavailable = type === 'viewer' ? !activeEvent || !isViewerRegistrationAvailable(activeEvent, today) : !!activeEvent && !isEventAvailable(activeEvent, today) || !!activeCourse && !isCourseAvailable(activeCourse, today);
+  const missingSelection = !contact && selection !== 'general' && !activeEvent && !activeCourse;
+  const unavailable = missingSelection || (type === 'viewer'
+    ? !activeEvent || !isViewerRegistrationAvailable(activeEvent, today)
+    : !!activeEvent && !isEventAvailable(activeEvent, today) || !!activeCourse && !isCourseAvailable(activeCourse, today));
   const next = `${contact ? '/contact' : '/casting'}${query.toString() ? `?${query.toString()}` : ''}`;
   useEffect(() => {
     if (!user?.id) return;
@@ -301,13 +307,14 @@ function ApplicationForm({ contact }: { contact: boolean }) {
           setFieldErrors({});
         }} {...field('targetId')}>
           <MenuItem value="general">Стать моделью · общая анкета</MenuItem>
+          {missingSelection && <MenuItem value={selection} disabled>Ранее выбранный проект недоступен</MenuItem>}
           {eligibleEvents.map(item => <MenuItem key={item.id} value={`event:${item.id}`}>{item.title} · {formatEventDate(item.date)}</MenuItem>)}
           {activeEvent && !eligibleEvents.some(item => item.id === activeEvent.id) && <MenuItem value={`event:${activeEvent.id}`}>{activeEvent.title} · приём закрыт</MenuItem>}
           {eligibleCourses.map(course => <MenuItem key={course.id} value={`course:${course.id}`}>{course.title} · обучение</MenuItem>)}
           {activeCourse && !eligibleCourses.some(course => course.id === activeCourse.id) && <MenuItem value={`course:${activeCourse.id}`}>{activeCourse.title} · набор завершён</MenuItem>}
         </TextField>
       )}
-      {unavailable && <Alert severity="warning">Набор на этот проект завершён или запись недоступна. Выберите другую возможность.</Alert>}
+      {unavailable && <Alert severity="warning">{missingSelection ? 'Ранее выбранный проект недоступен. Выберите другое направление.' : 'Набор на этот проект завершён или запись недоступна. Выберите другую возможность.'}</Alert>}
       <div className="application-field-tools"><p className="form-section-label">КОНТАКТЫ</p><Button size="small" type="button" onClick={useProfile} disabled={busy}>Заполнить из профиля</Button></div>
       <div className="form-fields">
         <TextField name="name" label={contact ? 'Имя / бренд' : 'Имя и фамилия'} {...personalField("name")} autoComplete="name" required slotProps={{ htmlInput: { minLength: 2, maxLength: 100 } }} {...field('name')} />
@@ -337,10 +344,13 @@ function ApplicationForm({ contact }: { contact: boolean }) {
     <Dialog open={reauth} onClose={() => !reauthBusy && setReauth(false)} fullWidth maxWidth="sm" aria-labelledby="restore-session-title"><form onSubmit={restoreSession}><DialogTitle id="restore-session-title">Войдите снова</DialogTitle><DialogContent><p className="muted">Срок входа истёк. Подтвердите пароль — заполненная анкета и выбранные фото останутся на месте.</p><div className="application-form">{reauthError && <Alert severity="error">{reauthError}</Alert>}<TextField label="Email" value={user.email} slotProps={{ input: { readOnly: true } }} /><TextField autoFocus name="sessionPassword" label="Пароль" type="password" autoComplete="current-password" required disabled={reauthBusy} slotProps={{ htmlInput: { maxLength: 128 } }} /></div></DialogContent><DialogActions><Button onClick={() => setReauth(false)} disabled={reauthBusy}>Закрыть</Button><Button type="submit" variant="contained" disabled={reauthBusy}>{reauthBusy ? 'Входим…' : 'Восстановить вход'}</Button></DialogActions></form></Dialog>
   </form>;
 }
-function QueryForm({ contact }: { contact: boolean }) {
+function QueryForm(props: ApplicationFormProps) {
   const query = useSearchParams();
   const { user } = useSession();
-  return <ApplicationForm key={`${user?.id || 'guest'}:${query.toString()}`} contact={contact} />;
+  return <ApplicationForm key={`${user?.id || 'guest'}:${query.toString()}`} {...props} />;
 }
-export function RequestForm({ contact = false }: { contact?: boolean }) { return <Suspense fallback={<FormSkeleton />}><QueryForm contact={contact} /></Suspense>; }
+export function RequestForm(props: { contact: true } | (ProgramOptions & { contact?: false })) {
+  const options = props.contact ? { contact: true, events: [], courses: [] } : { ...props, contact: false };
+  return <Suspense fallback={<FormSkeleton />}><QueryForm {...options} /></Suspense>;
+}
 export function FormImage({ contact = false }: { contact?: boolean }) { return <div className="form-aside-image"><Image src={contact ? '/images/editorial-01.jpg' : '/images/model-03.jpg'} alt={contact ? 'Редакционная fashion-съёмка' : 'Редакционный портрет модели'} fill sizes="(max-width:600px) 100vw, 35vw" /></div>; }

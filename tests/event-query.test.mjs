@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultEventQuery, eventDetailHref, eventQueryString, eventResultsHref, parseEventQuery, safeEventReturnTo } from '../src/components/events/event-query.ts';
+import { defaultEventQuery, eventCities, eventDetailHref, eventQueryString, eventResultsHref, parseEventQuery, safeEventReturnTo } from '../src/components/events/event-query.ts';
 const today = '2026-11-23';
 
 describe('event search URL state', () => {
@@ -34,5 +34,13 @@ describe('event search URL state', () => {
     const destination = safeEventReturnTo('/events/?city=Алматы&admin=true&view=calendar&month=2026-12', today);
     assert.ok(!destination.includes('admin'));
     assert.equal(parseEventQuery(new URL(destination, 'https://runway.local').searchParams, today).month, '2026-12');
+  });
+  it('preserves a new city in the back link only while it exists in the public catalog', () => {
+    const catalog = [{ city: 'Алматы' }, { city: 'Шымкент' }, { city: 'Алматы' }];
+    const cities = eventCities(catalog);
+    assert.deepEqual(cities, ['Алматы', 'Шымкент']);
+    const destination = eventResultsHref({ ...defaultEventQuery(today), city: 'Шымкент' }, today);
+    assert.equal(safeEventReturnTo(destination, today, cities), destination);
+    assert.equal(safeEventReturnTo(destination, today, ['Алматы']), '/events/');
   });
 });
