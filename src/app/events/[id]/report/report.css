@@ -1,0 +1,140 @@
+.event-report-page {
+  max-width: 54rem;
+  padding-block: clamp(1.25rem, 5vw, 3.5rem) clamp(3rem, 8vw, 6rem);
+}
+
+.event-report-back,
+.event-report-actions a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: .875rem;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
+
+.event-report-heading {
+  margin-bottom: clamp(1rem, 3vw, 1.75rem);
+  padding: .875rem 0 1.25rem;
+  border-bottom: 1px solid var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.event-report-heading h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 7vw, 5rem);
+  font-weight: 400;
+  letter-spacing: -.045em;
+  line-height: .98;
+}
+
+.event-report-heading p {
+  margin: .75rem 0 0;
+  color: #555;
+  font-size: clamp(1rem, 2.3vw, 1.2rem);
+}
+
+.event-report-form,
+.event-report-confirmation {
+  display: grid;
+  gap: clamp(1.25rem, 3vw, 1.75rem);
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.event-report-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.event-report-form legend,
+.event-report-description label {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.event-report-form legend {
+  margin-bottom: .65rem;
+  padding: 0;
+}
+
+.event-report-reasons {
+  display: grid;
+  gap: .5rem;
+}
+
+.event-report-reasons label {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: .65rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  font-size: .9375rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.event-report-reasons label:hover,
+.event-report-reasons label:has(input:checked) {
+  border-color: var(--ink);
+  background-color: var(--paper);
+}
+
+.event-report-reasons input {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.event-report-description {
+  display: grid;
+  min-width: 0;
+  gap: .5rem;
+}
+
+.event-report-description p {
+  margin: 0;
+  color: #555;
+  font-size: .875rem;
+}
+
+.event-report-description textarea {
+  width: 100%;
+  min-height: 8rem;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  resize: vertical;
+}
+
+.event-report-description textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.event-report-length { justify-self: end; }
+.event-report-login { text-decoration: underline; }
+
+.event-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.25rem;
+}
+
+.event-report-actions button:disabled { cursor: default; opacity: .65; }
+.event-report-confirmation { gap: .75rem; }
+.event-report-confirmation h2, .event-report-confirmation p { margin: 0; }
+.event-report-confirmation .button { justify-self: start; }
+
+@media (min-width: 46rem) {
+  .event-report-reasons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 34rem) {
+  .event-report-actions > button { width: 100%; justify-content: center; }
+}

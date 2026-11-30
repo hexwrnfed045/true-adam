@@ -67,3 +67,7 @@ export function safeEventReturnTo(value: string | undefined, today: string) {
 export function eventDetailHref(id: string, returnTo?: string) {
   return `/events/${encodeURIComponent(id)}/${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`;
 }
+
+export function eventReportHref(id: string) {
+  return `${eventDetailHref(id)}report/`;
+}

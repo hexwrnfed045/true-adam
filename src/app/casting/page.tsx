@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RequestForm, FormImage } from "@/components/request-form";
+import { EventReportLink } from "@/components/events/EventReportLink";
 import { events, formatEventDate, getEventStatus, getToday, isEventAvailable, isViewerRegistrationAvailable } from "@/data/events";
 import { courses, isCourseAvailable } from "@/data/courses";
 
@@ -61,7 +62,15 @@ export default async function CastingPage({ searchParams }: PageProps<"/casting"
           <h2>Что подготовить</h2>
           <p>Для первого знакомства достаточно естественных фотографий. Профессиональное портфолио необязательно.</p>
           {openCastings.length > 0 && <div className="contact-details">
-            {openCastings.map(event => <div key={event.id}><small>{formatEventDate(event.date)} · {event.city}</small><Link className="text-link" href={`/events/${event.id}`}>{event.title}</Link></div>)}
+            {openCastings.map(event => (
+              <div key={event.id}>
+                <small>{formatEventDate(event.date)} · {event.city}</small>
+                <span className="d-flex flex-wrap align-items-center gap-3">
+                  <Link className="text-link" href={`/events/${event.id}`}>{event.title}</Link>
+                  <EventReportLink id={event.id} title={event.title} />
+                </span>
+              </div>
+            ))}
           </div>}
           <FormImage />
         </aside>

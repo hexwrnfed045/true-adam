@@ -1,0 +1,9 @@
+.link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--ink);
+  font-size: .875rem;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}

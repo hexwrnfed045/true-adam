@@ -328,7 +328,8 @@ async function runSuite() {
   }
   const plainFields = { height: '', age: '', measurements: '' };
 
-  for (const route of ['/', '/models', '/events', '/shoots', '/casting', '/academy', '/backstage', '/contact', '/login', '/register', '/account', '/admin']) await requestHTML(`HTML route ${route}`, route);
+  for (const route of ['/', '/models', '/events', '/shoots', '/casting', '/academy', '/backstage', '/contact', '/login', '/register', '/account', '/feed']) await requestHTML(`HTML route ${route}`, route);
+  await requestHTML('admin HTML denies guest', '/admin', 403);
   for (const model of models) await requestHTML(`HTML model ${model.id}`, `/models/${model.id}`);
   for (const event of events) await requestHTML(`HTML event ${event.id}`, `/events/${event.id}`);
   const cancelled = events.find(event => event.status === 'Отменено');
@@ -493,6 +494,40 @@ async function runSuite() {
   await request('revoked moderator cannot review', `/api/admin/applications/${app.id}`, { method: 'PATCH', actor: moderator, body: { status: 'reviewing' }, expected: 403 });
   await request('revoked moderator cannot read private photo', app.photos[0].url, { actor: moderator, expected: 404 });
   await request('admin restores moderator for persistence check', `/api/admin/users/${moderator.id}`, { method: 'PATCH', actor: admin, body: { role: 'moderator' } });
+
+  await request('guest cannot create a post', '/api/feed', { method: 'POST', body: { body: 'Тест' }, expected: 401 });
+  await request('member cannot access community admin API', '/api/admin/community', { actor: alice, expected: 403 });
+  await request('moderator is restricted to application review', '/api/admin/community', { actor: moderator, expected: 403 });
+  const postId = (await request('member creates community post', '/api/feed', { method: 'POST', actor: alice, body: { body: 'Публикация для Runway' }, expected: 201 })).data.id;
+  const commentId = (await request('member comments on a post', `/api/feed/${postId}/comments`, { method: 'POST', actor: bob, body: { body: 'Комментарий к публикации' }, expected: 201 })).data.id;
+  const feed = (await request('guest reads posts and comments', '/api/feed')).data;
+  assert.equal(feed.items.find(item => item.id === postId).comments[0].id, commentId);
+  const contentReportId = (await request('member submits a content complaint', '/api/reports', { method: 'POST', actor: alice, body: { targetType: 'comment', targetId: commentId, reason: 'abuse' }, expected: 201 })).data.id;
+  await request('admin blocks comment author from complaint', '/api/admin/community', { method: 'PATCH', actor: admin,
+    body: { type: 'report', id: contentReportId, action: 'block_author', reason: 'Причина из журнала' } });
+  assert.equal((await request('previous session is revoked by blocking', '/api/auth/me', { actor: bob })).data.user, null);
+  const blockedLogin = await request('blocked user sees a reason', '/api/auth/login', { method: 'POST', actor: bob, body: { email: bob.email, password }, expected: 403 });
+  assert.match(blockedLogin.data.error, /Причина из журнала/);
+  await request('admin unblocks the account', `/api/admin/users/${bob.id}`, { method: 'PATCH', actor: admin, body: { action: 'unblock' } });
+  await request('unblocked user can sign in', '/api/auth/login', { method: 'POST', actor: bob, body: { email: bob.email, password } });
+  await request('ordinary member cannot remove posts', '/api/admin/community', { method: 'PATCH', actor: bob, body: { type: 'post', id: postId, action: 'delete' }, expected: 403 });
+  await request('admin removes content', '/api/admin/community', { method: 'PATCH', actor: admin, body: { type: 'post', id: postId, action: 'delete' } });
+  await request('removed post and comments inaccessible', `/api/feed/${postId}/comments`, { expected: 404 });
+
+  const reportDescription = 'На странице указан один адрес.\nОрганизатор сообщил другой адрес.';
+  const eventIds = ['Показ', 'Кастинг', 'Съёмка'].map(type => events.find(event => event.type === type).id);
+  const eventBody = targetId => ({ targetType: 'event', targetId, reason: 'wrong_information', description: reportDescription });
+  await request('event complaint requires a description', '/api/reports', { method: 'POST', actor: alice, body: { ...eventBody(eventIds[0]), description: ' ' }, expected: 422 });
+  for (const eventId of eventIds) await request(`member reports event ${eventId}`, '/api/reports', { method: 'POST', actor: alice, body: eventBody(eventId), expected: 201 });
+  await request('duplicate report prevented', '/api/reports', { method: 'POST', actor: alice, body: eventBody(eventIds[0]), expected: 409 });
+  const complaints = (await request('admin reads event complaints', '/api/admin/community?section=reports&status=new', { actor: admin })).data.items;
+  assert.equal(complaints.length, 3);
+  assert.equal(complaints[0].description, reportDescription);
+  assert.ok(complaints.every(item => item.targetTitle && item.targetType === 'event'));
+  await request('admin marks event complaint reviewed', '/api/admin/community', { method: 'PATCH', actor: admin, body: { type: 'report', id: complaints[0].id, action: 'review' } });
+  const auditItems = (await request('moderation actions in audit', '/api/admin/community?section=audit', { actor: admin })).data.items;
+  for (const action of ['report_author_blocked', 'content_deleted', 'report_reviewed']) assert.ok(auditItems.some(item => item.action === action));
+
   const editedPersistence = await editingChecks();
 
   for (const role of [...publicRoles, 'moderator', 'admin', 'viewer']) {

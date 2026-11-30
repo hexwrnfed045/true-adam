@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { events, formatEventDate, getEventStatus, getToday, isEventAvailable, isViewerRegistrationAvailable } from "@/data/events";
 import CalendarDownload from "@/components/events/CalendarDownload";
+import { EventReportLink } from "@/components/events/EventReportLink";
 import { safeEventReturnTo } from "@/components/events/event-query";
 import "@/components/events/events.css";
 
@@ -31,7 +32,7 @@ export default async function EventDetail({ params, searchParams }: DetailProps)
   return (
     <main id="main-content" className="page-shell event-detail-page">
       <Link href={backHref} className="text-link event-back-link">← Назад к событиям</Link>
-      <header className="event-detail-heading"><p className="eyebrow">{event.type} / {event.city} / {event.date.slice(0, 4)}</p><h1 className="page-heading">{event.title}</h1><div className="event-title-meta"><time dateTime={`${event.date}T${event.time}:00+05:00`}>{formatEventDate(event.date)} · {event.time} · {event.city}</time><span className="tag">{status === "Закрыто" ? "Приём закрыт" : status}</span></div></header>
+      <header className="event-detail-heading"><p className="eyebrow">{event.type} / {event.city} / {event.date.slice(0, 4)}</p><h1 className="page-heading">{event.title}</h1><div className="event-title-meta"><time dateTime={`${event.date}T${event.time}:00+05:00`}>{formatEventDate(event.date)} · {event.time} · {event.city}</time><span className="tag">{status === "Закрыто" ? "Приём закрыт" : status}</span><EventReportLink id={event.id} title={event.title} /></div></header>
       <section className={`event-intent-bar ${available ? "" : "event-intent-closed"}`} id="event-actions" aria-label="Участие в событии">
         {available ? <><div className="event-intent"><div><p className="eyebrow">ДЛЯ МОДЕЛЕЙ</p><p>Заявка на участие в составе показа или проекта.</p></div><Link href={`/casting?event=${event.id}`} className="button button-dark">Подать заявку модели <span aria-hidden="true">↗</span></Link></div>{viewerAvailable ? <div className="event-intent"><div><p className="eyebrow">ДЛЯ ЗРИТЕЛЕЙ</p><p>Посещение открытого показа. Вместимость — {event.seats} мест.</p></div><Link href={`/casting?event=${event.id}&role=viewer`} className="button button-light">Записаться зрителем ↗</Link></div> : <div className="event-intent event-intent-info"><p className="eyebrow">ЗРИТЕЛЬСКАЯ ЗАПИСЬ</p><p>{event.openToPublic ? "Зрительские места на этот показ недоступны." : "Это закрытый проект. Зрительская запись не предусмотрена."}</p></div>}</> : <><div><h2>Приём заявок закрыт</h2><p>{closedReason}</p></div><Link href={backHref} className="button button-light">Выбрать другое событие ↗</Link></>}
       </section>

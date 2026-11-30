@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { formatEventDate, getEventStatus, getToday, type RunwayEvent } from "@/data/events";
 import { eventDetailHref } from "./event-query";
+import { EventReportLink } from "./EventReportLink";
 
 export default function EventCard({ event, today = getToday(), returnTo }: { event: RunwayEvent; today?: string; returnTo?: string }) {
   const status = getEventStatus(event, today);
@@ -15,6 +16,7 @@ export default function EventCard({ event, today = getToday(), returnTo }: { eve
       <div className="event-card-meta"><time dateTime={`${event.date}T${event.time}:00+05:00`}>{formatEventDate(event.date)} · {event.time}</time><span>{event.city}</span></div>
       <Link href={eventDetailHref(event.id, returnTo)} className="event-card-title"><h2>{event.title}</h2><span aria-hidden="true">↗</span></Link>
       <p className="muted">{event.venue}</p>
+      <EventReportLink id={event.id} title={event.title} />
     </article>
   );
 }

@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { events, formatEventDate, getEventStatus, getToday, isEventAvailable } from "@/data/events";
+import { EventReportLink } from "@/components/events/EventReportLink";
 import "@/components/events/events.css";
 
 export const metadata: Metadata = { title: "Съёмки", description: "Editorial, fashion и коммерческие проекты. Найдите следующую историю для своего портфолио." };
@@ -19,7 +20,15 @@ export default async function ShootsPage() {
         const status = getEventStatus(shoot, today);
         return <article key={shoot.id} className="shoot-project row g-4 g-lg-5">
           <div className="col-md-6"><Link href={`/events/${shoot.id}`} className="shoot-project-photo image-wrap" aria-label={`${shoot.title} — условия съёмки`}><Image src={shoot.image} alt={`Визуальная концепция съёмки ${shoot.title}`} fill sizes="(max-width: 767px) 100vw, 50vw" /><span className="tag">{shoot.id === "monochrome-stories" ? "EDITORIAL / TFP" : "COMMERCIAL"}</span></Link></div>
-          <div className="col-md-6 shoot-project-info"><div className="d-flex justify-content-between align-items-center gap-3"><p className="eyebrow">{shoot.city}</p><span className="tag">{status === "Закрыто" ? "Приём закрыт" : status}</span></div><h2>{shoot.title}</h2><p>{shoot.description}</p><dl className="shoot-facts"><div><dt>Съёмка</dt><dd><time dateTime={`${shoot.date}T${shoot.time}:00+05:00`}>{formatEventDate(shoot.date)} · {shoot.time}</time></dd></div><div><dt>Локация</dt><dd>{shoot.venue}</dd></div><div><dt>Команда</dt><dd>{shoot.organizer}</dd></div><div><dt>Заявки до</dt><dd><time dateTime={shoot.deadline}>{formatEventDate(shoot.deadline)}</time>, включительно</dd></div></dl><div className="d-flex flex-wrap align-items-center gap-3">{available && <Link href={`/casting?event=${shoot.id}`} className="button button-dark">Подать заявку ↗</Link>}<Link href={`/events/${shoot.id}`} className="text-link">Условия проекта ↗</Link></div>{!available && <p className="muted event-small-note">{status === "Завершено" ? "Съёмка уже состоялась." : status === "Отменено" ? "Проект отменён." : "Приём новых заявок завершён."}</p>}</div>
+          <div className="col-md-6 shoot-project-info">
+            <div className="d-flex justify-content-between align-items-center gap-3"><p className="eyebrow">{shoot.city}</p><span className="tag">{status === "Закрыто" ? "Приём закрыт" : status}</span></div><h2>{shoot.title}</h2><p>{shoot.description}</p><dl className="shoot-facts"><div><dt>Съёмка</dt><dd><time dateTime={`${shoot.date}T${shoot.time}:00+05:00`}>{formatEventDate(shoot.date)} · {shoot.time}</time></dd></div><div><dt>Локация</dt><dd>{shoot.venue}</dd></div><div><dt>Команда</dt><dd>{shoot.organizer}</dd></div><div><dt>Заявки до</dt><dd><time dateTime={shoot.deadline}>{formatEventDate(shoot.deadline)}</time>, включительно</dd></div></dl>
+            <div className="d-flex flex-wrap align-items-center gap-3">
+              {available && <Link href={`/casting?event=${shoot.id}`} className="button button-dark">Подать заявку ↗</Link>}
+              <Link href={`/events/${shoot.id}`} className="text-link">Условия проекта ↗</Link>
+              <EventReportLink id={shoot.id} title={shoot.title} />
+            </div>
+            {!available && <p className="muted event-small-note">{status === "Завершено" ? "Съёмка уже состоялась." : status === "Отменено" ? "Проект отменён." : "Приём новых заявок завершён."}</p>}
+          </div>
         </article>;
       })}</section>
       <p className="events-demo-note muted">Съёмки, команды, даты и условия — редакционные примеры. Отправленные заявки сохраняются на сервере сайта; реальное сотрудничество требует отдельного согласования.</p>
