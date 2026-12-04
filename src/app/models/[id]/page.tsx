@@ -6,7 +6,10 @@ import ProfilePanels from "@/components/models/ProfilePanels";
 import ProfilePortrait from "@/components/models/ProfilePortrait";
 import PortfolioGallery from "@/components/models/PortfolioGallery";
 import CompCard from "@/components/models/CompCard";
+import { modelFilterOptions, safeModelReturnTo } from "@/components/models/model-query";
 import "@/components/models/models.css";
+
+const filterOptions = modelFilterOptions(models);
 
 export function generateStaticParams() {
   return models.map((model) => ({ id: model.id }));
@@ -24,20 +27,7 @@ export default async function ModelPage({ params, searchParams }: {
   searchParams: Promise<{ from?: string | string[] }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  let catalogUrl = "/models";
-  if (typeof query.from === "string" && query.from.length < 2000 && !query.from.includes("\\")) {
-    try {
-      const source = new URL(query.from, "http://runway.local");
-      if (source.origin === "http://runway.local" && ["/models", "/models/"].includes(source.pathname)) {
-        catalogUrl = `${source.pathname}${source.search}`;
-      } else if (source.origin === "http://runway.local" && source.pathname === "/" && source.hash === "#talent") {
-        const homeQuery = new URLSearchParams();
-        const talentQuery = source.searchParams.get("talent_q")?.slice(0, 120);
-        if (talentQuery) homeQuery.set("talent_q", talentQuery);
-        catalogUrl = `/${homeQuery.size ? `?${homeQuery}` : ""}#talent`;
-      }
-    } catch { /* Invalid return addresses fall back to the catalog. */ }
-  }
+  const catalogUrl = safeModelReturnTo(query.from, filterOptions);
   const modelHref = (modelId: string) => `/models/${modelId}?from=${encodeURIComponent(catalogUrl)}`;
   const index = models.findIndex((item) => item.id === id);
   const model = models[index];
