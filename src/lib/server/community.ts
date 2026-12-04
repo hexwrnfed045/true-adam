@@ -176,11 +176,33 @@ export function communityOverview() {
   };
 }
 
-export function listReports(requestedPage: number, status: string | null) {
+function dateOrder(query: URLSearchParams) {
+  const sort = query.get("sort");
+  if (sort && sort !== "newest" && sort !== "oldest") throw new ApiFailure(422, "Некорректная сортировка.");
+  return sort === "oldest" ? "ASC" : "DESC";
+}
+
+function searchTerm(db: DatabaseSync, query: URLSearchParams) {
+  const value = (query.get("q") || "").trim().slice(0, 200).toLowerCase();
+  if (value) {
+    db.function("runway_community_search", { deterministic: true },
+      input => typeof input === "string" ? input.toLowerCase() : "");
+  }
+  return value;
+}
+
+export function listReports(requestedPage: number, query: URLSearchParams) {
   const db = communityDatabase();
+  const status = query.get("status");
+  const type = query.get("type");
   if (status && !statusNames.includes(status)) throw new ApiFailure(400, "Неизвестный статус жалобы.");
-  const filter = status ? "WHERE r.status=?" : "";
-  const args = status ? [status] : [];
+  if (type && type !== "event" && !isContentType(type)) throw new ApiFailure(422, "Неизвестный тип жалобы.");
+  const conditions: string[] = [];
+  const args: string[] = [];
+  if (status) { conditions.push("r.status=?"); args.push(status); }
+  if (type) { conditions.push("r.target_type=?"); args.push(type); }
+  const filter = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const direction = dateOrder(query);
   const { offset, ...page } = pagination(count(db.prepare(`SELECT COUNT(*) AS total FROM community_reports r ${filter}`).get(...args)), requestedPage, 20);
   const rows = db.prepare(`
     SELECT r.id,r.target_type AS targetType,r.target_id AS targetId,r.target_title AS targetTitle,
@@ -191,35 +213,52 @@ export function listReports(requestedPage: number, status: string | null) {
     LEFT JOIN users author ON author.id=r.author_id
     LEFT JOIN community_posts p ON r.target_type='post' AND p.id=r.target_id
     LEFT JOIN community_comments c ON r.target_type='comment' AND c.id=r.target_id
-    ${filter} ORDER BY r.created_at DESC,r.id DESC LIMIT 20 OFFSET ?
+    ${filter} ORDER BY r.created_at ${direction},r.id ${direction} LIMIT 20 OFFSET ?
   `).all(...args, offset) as unknown as ReportRow[];
   return { ...page, items: rows.map(row => ({ ...row, authorBlocked: Boolean(row.authorBlocked), contentDeleted: Boolean(row.contentDeleted) })) };
 }
 
-export function listContent(requestedPage: number) {
+export function listContent(requestedPage: number, query: URLSearchParams) {
   const db = communityDatabase();
-  const { offset, ...page } = pagination(count(db.prepare(`
-    SELECT (SELECT COUNT(*) FROM community_posts WHERE deleted_at IS NULL)
-      + (SELECT COUNT(*) FROM community_comments WHERE deleted_at IS NULL) AS total
-  `).get()), requestedPage, 20);
-  const items = db.prepare(`
+  const type = query.get("type");
+  if (type && !isContentType(type)) throw new ApiFailure(422, "Неизвестный тип контента.");
+  const search = searchTerm(db, query);
+  const direction = dateOrder(query);
+  const conditions: string[] = [];
+  const args: string[] = [];
+  if (type) { conditions.push("type=?"); args.push(type); }
+  if (search) { conditions.push("instr(runway_community_search(body || ' ' || authorName), ?) > 0"); args.push(search); }
+  const filter = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const entries = `
+    WITH entries AS (
     SELECT 'post' AS type,p.id AS id,p.body,u.name AS authorName,p.created_at AS createdAt
     FROM community_posts p JOIN users u ON u.id=p.author_id WHERE p.deleted_at IS NULL
     UNION ALL
     SELECT 'comment' AS type,c.id AS id,c.body,u.name AS authorName,c.created_at AS createdAt
     FROM community_comments c JOIN users u ON u.id=c.author_id WHERE c.deleted_at IS NULL
-    ORDER BY createdAt DESC,id DESC LIMIT 20 OFFSET ?
-  `).all(offset);
+    )`;
+  const total = count(db.prepare(`${entries} SELECT COUNT(*) AS total FROM entries ${filter}`).get(...args));
+  const { offset, ...page } = pagination(total, requestedPage, 20);
+  const items = db.prepare(`${entries} SELECT * FROM entries ${filter}
+    ORDER BY createdAt ${direction},id ${direction} LIMIT 20 OFFSET ?`).all(...args, offset);
   return { ...page, items };
 }
 
-export function listAudit(requestedPage: number) {
+export function listAudit(requestedPage: number, query: URLSearchParams) {
   const db = database();
-  const { offset, ...page } = pagination(count(db.prepare("SELECT COUNT(*) AS total FROM audit_log WHERE action<>'application.edit'").get()), requestedPage, 20);
+  const search = searchTerm(db, query);
+  const direction = dateOrder(query);
+  const filter = search
+    ? "AND instr(runway_community_search(COALESCE(u.name,a.actor_id,'') || ' ' || a.action || ' ' || a.target_id || ' ' || COALESCE(a.details,'')), ?) > 0"
+    : "";
+  const args = search ? [search] : [];
+  const source = `FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id WHERE a.action<>'application.edit' ${filter}`;
+  const total = count(db.prepare(`SELECT COUNT(*) AS total ${source}`).get(...args));
+  const { offset, ...page } = pagination(total, requestedPage, 20);
   const items = db.prepare(`
     SELECT a.id,COALESCE(u.name,a.actor_id) AS actorName,a.action,a.target_id AS targetId,a.at AS createdAt,a.details
-    FROM audit_log a LEFT JOIN users u ON u.id=a.actor_id WHERE a.action<>'application.edit' ORDER BY a.id DESC LIMIT 20 OFFSET ?
-  `).all(offset);
+    ${source} ORDER BY a.id ${direction} LIMIT 20 OFFSET ?
+  `).all(...args, offset);
   return { ...page, items };
 }
 

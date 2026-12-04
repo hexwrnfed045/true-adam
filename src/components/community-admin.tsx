@@ -113,11 +113,36 @@ function Pager({ data, setPage }: { data: Pagination; setPage: (page: number) =>
   </nav>;
 }
 
-function communityPath(section: CommunitySection, page?: number, status?: string) {
-  const params = new URLSearchParams({ section });
+function communityPath(section: CommunitySection, page?: number, filters: Record<string, string> = {}) {
+  const params = new URLSearchParams({ section, ...filters });
   if (page) params.set('page', String(page));
-  if (status) params.set('status', status);
   return `/api/admin/community?${params}`;
+}
+
+function SearchFilter({ label, query, onSearch, onReset }: {
+  label: string; query: string; onSearch: (query: string) => void; onReset: () => void;
+}) {
+  return <form key={query} onSubmit={event => {
+    event.preventDefault();
+    onSearch(String(new FormData(event.currentTarget).get('q') ?? '').trim());
+  }}>
+    <TextField name="q" label={label} type="search" size="small" defaultValue={query}
+      slotProps={{ htmlInput: { maxLength: 200 } }} />
+    <Button type="submit" variant="outlined">Найти</Button>
+    <Button type="reset" onClick={onReset}>Сбросить</Button>
+  </form>;
+}
+
+function SortFilter({ value, onChange, users = false }: {
+  value: string; onChange: (value: string) => void; users?: boolean;
+}) {
+  return <TextField select label="Сортировка" size="small" value={value}
+    onChange={event => onChange(event.target.value)}>
+    <MenuItem value="newest">Сначала новые</MenuItem>
+    <MenuItem value="oldest">Сначала старые</MenuItem>
+    {users && <MenuItem value="name-asc">По имени А–Я</MenuItem>}
+    {users && <MenuItem value="name-desc">По имени Я–А</MenuItem>}
+  </TextField>;
 }
 
 function Empty({ children }: { children: ReactNode }) {
@@ -268,23 +293,23 @@ function Users({ revision, reload, open, userId, onSuccess }: ActionProps & {
   const [q, setQuery] = useState('');
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
+  const [sort, setSort] = useState('newest');
   const [roleTarget, setRoleTarget] = useState<ManagedUser | null>(null);
-  const params = new URLSearchParams({ page: String(page), q, role, status });
+  const params = new URLSearchParams({ page: String(page), q, role, status, sort });
   const result = useResource<UserResult>(`/api/admin/users?${params}`, revision);
   const columns = ['Имя', 'Email', 'Роль', 'Регистрация', 'Статус', 'Действия'];
 
-  function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function reset() {
     setPage(1);
-    setQuery(String(new FormData(event.currentTarget).get('q') ?? '').trim());
+    setQuery('');
+    setRole('');
+    setStatus('');
+    setSort('newest');
   }
 
   return <>
     <div className="community-admin-filters">
-      <form onSubmit={search}>
-        <TextField name="q" label="Имя или email" type="search" size="small" defaultValue={q} slotProps={{ htmlInput: { maxLength: 200 } }} />
-        <Button type="submit" variant="outlined">Найти</Button>
-      </form>
+      <SearchFilter label="Имя или email" query={q} onSearch={value => { setPage(1); setQuery(value); }} onReset={reset} />
       <TextField select label="Роль" size="small" value={role} onChange={event => { setPage(1); setRole(event.target.value); }}>
         <MenuItem value="">Все роли</MenuItem>
         <MenuItem value="user">Без прав администратора</MenuItem>
@@ -295,10 +320,11 @@ function Users({ revision, reload, open, userId, onSuccess }: ActionProps & {
         <MenuItem value="active">Активные</MenuItem>
         <MenuItem value="blocked">Заблокированные</MenuItem>
       </TextField>
+      <SortFilter users value={sort} onChange={value => { setPage(1); setSort(value); }} />
     </div>
+    {result && 'data' in result && <p className="community-admin-count" role="status">Найдено {result.data.total}</p>}
     {!result || 'error' in result ? <ResultState error={result?.error} reload={reload} /> :
-      result.data.users.length === 0 ? <Empty>Пользователи не найдены.</Empty> : <>
-        <p className="community-admin-count" role="status">Найдено {result.data.total}</p>
+      result.data.users.length === 0 ? <Empty>Пользователи не найдены. Измените условия поиска или сбросьте фильтры.</Empty> : <>
         <table className="community-admin-table" aria-label="Пользователи" role="table">
           <thead role="rowgroup"><tr role="row">{columns.map(label => <th key={label} scope="col" role="columnheader">{label}</th>)}</tr></thead>
           <tbody role="rowgroup">{result.data.users.map(person => (
@@ -375,7 +401,9 @@ function reportOperations(report: Report, userId: string): Operation[] {
 function Reports({ revision, reload, open, userId }: ActionProps & { userId: string }) {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
-  const result = useResource<PageResult<Report>>(communityPath('reports', page, status), revision);
+  const [type, setType] = useState('');
+  const [sort, setSort] = useState('newest');
+  const result = useResource<PageResult<Report>>(communityPath('reports', page, { status, type, sort }), revision);
   return <>
     <div className="community-admin-filters">
       <TextField select label="Статус жалобы" size="small" value={status}
@@ -383,9 +411,17 @@ function Reports({ revision, reload, open, userId }: ActionProps & { userId: str
         <MenuItem value="">Все статусы</MenuItem>
         {Object.entries(reportStatuses).map(([value, entry]) => <MenuItem key={value} value={value}>{entry.label}</MenuItem>)}
       </TextField>
+      <TextField select label="Тип жалобы" size="small" value={type}
+        onChange={event => { setPage(1); setType(event.target.value); }}>
+        <MenuItem value="">Все типы</MenuItem>
+        {Object.entries(targetLabels).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+      </TextField>
+      <SortFilter value={sort} onChange={value => { setPage(1); setSort(value); }} />
+      <Button onClick={() => { setPage(1); setStatus(''); setType(''); setSort('newest'); }}>Сбросить</Button>
     </div>
+    {result && 'data' in result && <p className="community-admin-count" role="status">Найдено {result.data.total}</p>}
     {!result || 'error' in result ? <ResultState error={result?.error} reload={reload} /> :
-      result.data.items.length === 0 ? <Empty>Жалоб нет.</Empty> : <>
+      result.data.items.length === 0 ? <Empty>Жалоб по выбранным условиям нет.</Empty> : <>
         <div className="community-admin-records">
           {result.data.items.map(report => <article key={report.id} className="community-admin-record">
             <div className="community-admin-record-top">
@@ -416,10 +452,25 @@ function Reports({ revision, reload, open, userId }: ActionProps & { userId: str
 
 function ContentList({ revision, reload, open }: ActionProps) {
   const [page, setPage] = useState(1);
-  const result = useResource<PageResult<Content>>(communityPath('content', page), revision);
-  if (!result || 'error' in result) return <ResultState error={result?.error} reload={reload} />;
-  if (result.data.items.length === 0) return <Empty>Публикаций и комментариев пока нет.</Empty>;
+  const [q, setQuery] = useState('');
+  const [type, setType] = useState('');
+  const [sort, setSort] = useState('newest');
+  const result = useResource<PageResult<Content>>(communityPath('content', page, { q, type, sort }), revision);
   return <>
+    <div className="community-admin-filters">
+      <SearchFilter label="Текст или автор" query={q} onSearch={value => { setPage(1); setQuery(value); }}
+        onReset={() => { setPage(1); setQuery(''); setType(''); setSort('newest'); }} />
+      <TextField select label="Тип контента" size="small" value={type}
+        onChange={event => { setPage(1); setType(event.target.value); }}>
+        <MenuItem value="">Все типы</MenuItem>
+        <MenuItem value="post">Публикация</MenuItem>
+        <MenuItem value="comment">Комментарий</MenuItem>
+      </TextField>
+      <SortFilter value={sort} onChange={value => { setPage(1); setSort(value); }} />
+    </div>
+    {result && 'data' in result && <p className="community-admin-count" role="status">Найдено {result.data.total}</p>}
+    {!result || 'error' in result ? <ResultState error={result?.error} reload={reload} /> :
+      result.data.items.length === 0 ? <Empty>По выбранным условиям контента нет.</Empty> : <>
     <div className="community-admin-records">
       {result.data.items.map(item => <article key={`${item.type}:${item.id}`} className="community-admin-record">
         <div className="community-admin-record-top">
@@ -440,15 +491,24 @@ function ContentList({ revision, reload, open }: ActionProps) {
       </article>)}
     </div>
     <Pager data={result.data} setPage={setPage} />
+    </>}
   </>;
 }
 
 function Audit({ revision, reload }: SectionProps) {
   const [page, setPage] = useState(1);
-  const result = useResource<PageResult<AuditItem>>(communityPath('audit', page), revision);
-  if (!result || 'error' in result) return <ResultState error={result?.error} reload={reload} />;
-  if (result.data.items.length === 0) return <Empty>Действий пока нет.</Empty>;
+  const [q, setQuery] = useState('');
+  const [sort, setSort] = useState('newest');
+  const result = useResource<PageResult<AuditItem>>(communityPath('audit', page, { q, sort }), revision);
   return <>
+    <div className="community-admin-filters">
+      <SearchFilter label="Участник или объект" query={q} onSearch={value => { setPage(1); setQuery(value); }}
+        onReset={() => { setPage(1); setQuery(''); setSort('newest'); }} />
+      <SortFilter value={sort} onChange={value => { setPage(1); setSort(value); }} />
+    </div>
+    {result && 'data' in result && <p className="community-admin-count" role="status">Найдено {result.data.total}</p>}
+    {!result || 'error' in result ? <ResultState error={result?.error} reload={reload} /> :
+      result.data.items.length === 0 ? <Empty>По выбранным условиям действий нет.</Empty> : <>
     <ol className="community-admin-records community-admin-audit">
       {result.data.items.map(item => <li key={item.id} className="community-admin-record">
         <h3>{auditActions[item.action] ?? item.action}</h3>
@@ -458,6 +518,7 @@ function Audit({ revision, reload }: SectionProps) {
       </li>)}
     </ol>
     <Pager data={result.data} setPage={setPage} />
+    </>}
   </>;
 }
 

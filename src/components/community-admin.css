@@ -51,7 +51,7 @@
 
 .community-admin-filters { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: 1rem; }
 .community-admin-filters > .MuiTextField-root { flex: 1 1 11rem; min-width: 0; max-width: 19rem; }
-.community-admin-filters form { display: flex; flex: 2 1 17rem; align-items: stretch; gap: .55rem; min-width: 0; }
+.community-admin-filters form { display: flex; flex: 3 1 25rem; flex-wrap: wrap; align-items: stretch; gap: .55rem; min-width: 0; }
 .community-admin-filters form .MuiTextField-root { flex: 1 1 11rem; min-width: 0; }
 .community-admin-count { color: var(--muted); font-size: .78rem; }
 

@@ -500,6 +500,10 @@ async function runSuite() {
   await request('moderator is restricted to application review', '/api/admin/community', { actor: moderator, expected: 403 });
   const postId = (await request('member creates community post', '/api/feed', { method: 'POST', actor: alice, body: { body: 'Публикация для Runway' }, expected: 201 })).data.id;
   const commentId = (await request('member comments on a post', `/api/feed/${postId}/comments`, { method: 'POST', actor: bob, body: { body: 'Комментарий к публикации' }, expected: 201 })).data.id;
+  const contentSearch = new URLSearchParams({ section: 'content', q: 'КОММЕНТАРИЙ', type: 'comment', sort: 'oldest' });
+  const foundContent = (await request('admin combines content search, type and order', `/api/admin/community?${contentSearch}`, { actor: admin })).data;
+  assert.equal(foundContent.total, 1);
+  assert.equal(foundContent.items[0].id, commentId);
   const feed = (await request('guest reads posts and comments', '/api/feed')).data;
   assert.equal(feed.items.find(item => item.id === postId).comments[0].id, commentId);
   const contentReportId = (await request('member submits a content complaint', '/api/reports', { method: 'POST', actor: alice, body: { targetType: 'comment', targetId: commentId, reason: 'abuse' }, expected: 201 })).data.id;
@@ -524,9 +528,15 @@ async function runSuite() {
   assert.equal(complaints.length, 3);
   assert.equal(complaints[0].description, reportDescription);
   assert.ok(complaints.every(item => item.targetTitle && item.targetType === 'event'));
+  const oldestComplaints = (await request('admin filters complaints by target and sorts oldest first',
+    '/api/admin/community?section=reports&status=new&type=event&sort=oldest', { actor: admin })).data.items;
+  assert.deepEqual(oldestComplaints.map(item => item.id), complaints.map(item => item.id).reverse());
   await request('admin marks event complaint reviewed', '/api/admin/community', { method: 'PATCH', actor: admin, body: { type: 'report', id: complaints[0].id, action: 'review' } });
   const auditItems = (await request('moderation actions in audit', '/api/admin/community?section=audit', { actor: admin })).data.items;
   for (const action of ['report_author_blocked', 'content_deleted', 'report_reviewed']) assert.ok(auditItems.some(item => item.action === action));
+  const auditSearch = (await request('admin searches audit by action',
+    '/api/admin/community?section=audit&q=report_author_blocked&sort=oldest', { actor: admin })).data;
+  assert.ok(auditSearch.items.length && auditSearch.items.every(item => item.action === 'report_author_blocked'));
 
   const programPath = '/api/admin/program';
   await request('guest cannot read the program editor', programPath, { expected: 403 });
@@ -707,6 +717,24 @@ async function runSuite() {
   const adminViewOfAlice = adminUsers.find(person => person.id === alice.id);
   assert.ok(adminViewOfAlice);
   for (const field of Object.keys(savedDetails)) assert.equal(Object.hasOwn(adminViewOfAlice, field), false);
+  const sortedFixtures = new DatabaseSync(path.join(databaseDirectory, 'runway.sqlite'));
+  try {
+    sortedFixtures.exec('PRAGMA busy_timeout=5000');
+    const addUser = sortedFixtures.prepare(`
+      INSERT INTO users(id,name,email,password_hash,city,role,created_at,is_blocked)
+      VALUES(?,?,?,'fixture-no-login','Алматы','model',?,?)
+    `);
+    for (let index = 22; index >= 0; index--) {
+      const suffix = String(index).padStart(2, '0');
+      addUser.run(randomUUID(), `Тест сортировки ${suffix}`, `admin-sort-${suffix}@example.test`,
+        '2025-01-01T12:00:00.000Z', index === 22 ? 1 : 0);
+    }
+  } finally { sortedFixtures.close(); }
+  const query = new URLSearchParams({ q: 'ТЕСТ СОРТИРОВКИ', role: 'model', status: 'active', sort: 'name-asc', page: '2' });
+  const sortedUsers = (await request('admin sorts matching users before selecting the next page', `/api/admin/users?${query}`, { actor: admin })).data;
+  assert.equal(sortedUsers.total, 22);
+  assert.equal(sortedUsers.totalPages, 2);
+  assert.deepEqual(sortedUsers.users.map(person => person.name), ['Тест сортировки 20', 'Тест сортировки 21']);
   await request('cross-user image isolation after restart', app.photos[0].url, { actor: bob, expected: 404 });
   await requestHTML('unknown model returns404', '/models/integration-unknown-model', 404);
   await requestHTML('unknown event returns404', '/events/integration-unknown-event', 404);

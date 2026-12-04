@@ -9,9 +9,9 @@ export function GET(request: Request) {
     const page = Number(query.get("page"));
     switch (query.get("section") ?? "overview") {
       case "overview": return json(communityOverview());
-      case "reports": return json(listReports(page, query.get("status")));
-      case "content": return json(listContent(page));
-      case "audit": return json(listAudit(page));
+      case "reports": return json(listReports(page, query));
+      case "content": return json(listContent(page, query));
+      case "audit": return json(listAudit(page, query));
       default: throw new ApiFailure(400, "Неизвестный раздел админ-панели.");
     }
   });
