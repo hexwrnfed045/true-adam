@@ -2,13 +2,16 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { RequestForm, FormImage } from "@/components/request-form";
 import { EventReportLink } from "@/components/events/EventReportLink";
+import { defaultEventQuery, eventResultsHref } from "@/components/events/event-query";
 import { formatEventDate, getEventStatus, getToday, isEventAvailable, isViewerRegistrationAvailable } from "@/data/events";
 import { isCourseAvailable } from "@/data/courses";
 import { listProgramCourses, listProgramEvents } from "@/lib/server/program";
 
 export const metadata = { title: "Кастинги и заявки" };
 
-export default async function CastingPage({ searchParams }: PageProps<"/casting">) {
+export default async function CastingPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await connection();
   const { event: eventId, course: courseId, role } = await searchParams;
   const today = getToday();
@@ -55,12 +58,14 @@ export default async function CastingPage({ searchParams }: PageProps<"/casting"
   }
 
   const openCastings = events.filter(event => event.type === "Кастинг" && isEventAvailable(event, today));
+  const castingCatalog = eventResultsHref({ ...defaultEventQuery(today), type: "Кастинг", sort: "deadline" }, today);
   return (
     <main id="main-content" className="page-shell form-page">
       <header className="page-heading">
         <p className="eyebrow">Runway Casting</p>
         <h1>Подать анкету модели</h1>
         <p>Оставьте общую анкету или выберите открытый проект.</p>
+        <Link className="editorial-link" href={castingCatalog}>Все кастинги и фильтры ↗</Link>
       </header>
       <div className="form-layout">
         <aside className="form-aside">

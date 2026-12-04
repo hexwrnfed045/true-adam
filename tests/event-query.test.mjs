@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultEventQuery, eventCities, eventDetailHref, eventQueryString, eventResultsHref, parseEventQuery, safeEventReturnTo } from '../src/components/events/event-query.ts';
+import { defaultEventQuery, eventCities, eventDetailHref, eventQueryString, eventResultsHref, matchingEvents, parseEventQuery, safeEventReturnTo } from '../src/components/events/event-query.ts';
 const today = '2026-11-23';
 
 describe('event search URL state', () => {
@@ -42,5 +42,31 @@ describe('event search URL state', () => {
     const destination = eventResultsHref({ ...defaultEventQuery(today), city: 'Шымкент' }, today);
     assert.equal(safeEventReturnTo(destination, today, cities), destination);
     assert.equal(safeEventReturnTo(destination, today, ['Алматы']), '/events/');
+  });
+  it('preserves shooting filters and calendar month in a local detail return link', () => {
+    const query = new URLSearchParams({ type: 'Кастинг', city: 'Алматы', period: 'upcoming', sort: 'deadline', view: 'calendar', month: '2026-12' });
+    const state = parseEventQuery(query, today, undefined, 'shoots');
+    assert.equal(state.type, 'Съёмка');
+    assert.equal(state.period, 'upcoming');
+    const destination = eventResultsHref(state, today, 'shoots');
+    assert.equal(safeEventReturnTo(destination, today), destination);
+    assert.equal(destination, '/shoots/?city=%D0%90%D0%BB%D0%BC%D0%B0%D1%82%D1%8B&period=upcoming&sort=deadline&view=calendar&month=2026-12');
+  });
+  it('sorts open projects by deadline before closed ones and can also sort by name', () => {
+    const sample = {
+      date: '2026-12-24', time: '12:00', city: 'Алматы', venue: 'Студия',
+      organizer: 'Runway', requirements: [], status: 'Открыт набор',
+      description: 'Съёмка портфолио', type: 'Съёмка',
+    };
+    const catalog = [
+      { ...sample, id: 'latest', deadline: '2026-12-18', title: 'Альфа 11' },
+      { ...sample, id: 'closed', deadline: '2026-11-18', title: 'Бета' },
+      { ...sample, id: 'soon', deadline: '2026-12-04', title: 'Альфа 2' },
+      { ...sample, id: 'show', type: 'Показ', deadline: '2026-11-23', title: 'Открытый показ' },
+    ];
+    const query = { ...defaultEventQuery(today, 'shoots'), q: 'алматы съемка' };
+    assert.deepEqual(matchingEvents(catalog, { ...query, sort: 'deadline' }, today).map(event => event.id), ['soon', 'latest', 'closed']);
+    assert.deepEqual(matchingEvents(catalog, { ...query, sort: 'name' }, today).map(event => event.id), ['soon', 'latest', 'closed']);
+    assert.deepEqual(matchingEvents(catalog, { ...query, from: '2026-12-25', to: '2026-12-20' }, today), []);
   });
 });
