@@ -1,6 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { organizerSchema } from "./organizer-schema.ts";
+import { notificationSchema } from "./notification-schema.ts";
+import { portfolioSchema } from "./portfolio-schema.ts";
 
 export function dataDirectory() { return path.resolve(/* turbopackIgnore: true */ process.env.RUNWAY_DATA_DIR || path.join(process.cwd(), ".runway-data")); }
 export function uploadsDirectory() { return path.join(dataDirectory(), "uploads"); }
@@ -77,6 +80,9 @@ function migrate(db: DatabaseSync) {
           PRIMARY KEY(kind,id)
         ) STRICT;
       `);
+      db.exec(organizerSchema);
+      db.exec(notificationSchema);
+      db.exec(portfolioSchema);
       if (db.prepare("PRAGMA foreign_key_check").all().length) {
         throw new Error("Database migration would leave invalid references; changes were rolled back.");
       }

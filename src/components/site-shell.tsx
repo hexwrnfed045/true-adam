@@ -15,6 +15,7 @@ type NavigationLink = { href: string; label: string };
 const discoverLinks: NavigationLink[] = [
   { href: "/", label: "Главная" },
   { href: "/models", label: "Модели" },
+  { href: "/portfolios", label: "Портфолио участников" },
   { href: "/events", label: "События и показы" },
   { href: "/feed", label: "Лента" },
   { href: "/shoots", label: "Съёмки" },
@@ -64,6 +65,8 @@ export function Header() {
   const accountLinks: NavigationLink[] = user || loading
     ? [{ href: "/account", label: "Кабинет" }]
     : [{ href: "/login", label: "Войти" }, { href: "/register", label: "Регистрация" }];
+  if (user) accountLinks.push({ href: "/account/notifications", label: "Уведомления" });
+  if (user?.role === "organizer") accountLinks.push({ href: "/account/organizer", label: "Мои мероприятия" });
   if (user && canModerate(user.role)) {
     accountLinks.push({ href: "/admin", label: user.role === "admin" ? "Админ-панель" : "Модерация" });
   }

@@ -13,6 +13,7 @@ import { models } from '@/data/models';
 import ModelCard from './models/ModelCard';
 import { useModelFavorites } from './models/favorite-store';
 import { SavedEvents } from './events/event-favorites';
+import { NotificationLink } from './notifications';
 import { useSession } from './session-provider';
 import { ApplicationDetails, formatTimestamp, StatusChip } from './application-details';
 import { ApplicationEditor } from './application-editor';
@@ -65,10 +66,14 @@ function AuthContent({ register }: { register: boolean }) {
 }
 export function AuthForm({ register = false }: { register?: boolean }) { return <Suspense fallback={<main id="main-content" className="auth-layout"><Skeleton height={360} /></main>}><AuthContent register={register} /></Suspense>; }
 
-export function SessionGate({ children, admin = false }: { children: (user: User) => React.ReactNode; admin?: boolean }) {
+export function SessionGate({ children, admin = false, next = admin ? '/admin' : '/account' }: {
+  children: (user: User) => React.ReactNode;
+  admin?: boolean;
+  next?: string;
+}) {
   const { user, loading, error, refresh } = useSession();
   if (loading) return <div className="page-shell gated-page" aria-busy="true"><Skeleton height={90} /><Skeleton height={230} /></div>;
-  if (!user) return <div className="page-shell gated-page"><p className="eyebrow">RUNWAY ACCOUNT</p><h1>Ваше личное пространство.</h1><p>Войдите, чтобы открыть {admin ? 'управление агентством' : 'заявки, избранное и профиль'}.</p>{error && <Alert severity="error" action={<Button onClick={() => void refresh()}>Повторить</Button>}>{error}</Alert>}<div className="form-action-row"><Link className="button button-dark" href={`/login?next=${admin ? '/admin' : '/account'}`}>Войти <Arrow /></Link><Link className="text-link" href="/register">Создать аккаунт <Arrow /></Link></div></div>;
+  if (!user) return <div className="page-shell gated-page"><p className="eyebrow">RUNWAY ACCOUNT</p><h1>Ваше личное пространство.</h1><p>Войдите, чтобы открыть {admin ? 'управление агентством' : 'заявки, избранное и профиль'}.</p>{error && <Alert severity="error" action={<Button onClick={() => void refresh()}>Повторить</Button>}>{error}</Alert>}<div className="form-action-row"><Link className="button button-dark" href={{ pathname: '/login', query: { next } }}>Войти <Arrow /></Link><Link className="text-link" href={{ pathname: '/register', query: { next } }}>Создать аккаунт <Arrow /></Link></div></div>;
   if (admin && !canModerate(user.role)) return <div className="page-shell gated-page"><p className="eyebrow">ДОСТУП ОГРАНИЧЕН</p><h1>Пространство команды.</h1><p>Управление заявками доступно модераторам и администраторам.</p><Link className="button button-dark" href="/account">Мой кабинет <Arrow /></Link></div>;
   return <>{children(user)}</>;
 }
@@ -251,12 +256,14 @@ const roleWorkspaces: Record<UserRole, { heading: string; description: string; a
     actions: [
       { title: 'Следующий выход', description: 'Подайте общую анкету или выберите открытый кастинг.', label: 'Подать анкету', href: '/casting' },
       { title: 'Работа перед камерой', description: 'Посмотрите проекты и условия участия в съёмках.', label: 'Найти съёмку', href: '/shoots' },
+      { title: 'Публичное портфолио', description: 'Выберите материалы для публикации и получите ссылку на свою карточку.', label: 'Редактировать портфолио', href: '/account/portfolio' },
     ],
   },
   organizer: {
     heading: 'Кабинет организатора',
-    description: 'Предлагайте показы и съёмки команде Runway. Ответы и статусы отправленных запросов доступны в ваших заявках.',
+    description: 'Рассматривайте заявки на закреплённые за вами события и предлагайте команде новые проекты.',
     actions: [
+      { title: 'Входящие заявки', description: 'Просматривайте записи зрителей и анкеты на ваши мероприятия.', label: 'Открыть заявки', href: '/account/organizer' },
       { title: 'Новый проект', description: 'Опишите формат, город, даты и условия мероприятия в запросе на сотрудничество.', label: 'Предложить проект', href: '/contact' },
       { title: 'Календарь Runway', description: 'Изучите опубликованные показы и требования к участникам.', label: 'Посмотреть события', href: '/events' },
     ],
@@ -342,7 +349,29 @@ function MemberAccount({ user }: { user: User }) {
   }
   async function signOut() { setBusy(true); setError(''); try { await logout(); router.replace('/login'); } catch (problem) { setError(problem instanceof Error ? problem.message : 'Не удалось выйти.'); } finally { setBusy(false); } }
   const filtered = filterApplications(records, filters);
-  return <><div className="page-heading"><p className="eyebrow">MY RUNWAY / {workspace.heading}</p><h1>Привет, {user.name.split(' ')[0]}.</h1><p>{workspace.description}</p></div><div className="account-toolbar"><span className="tag">{ROLE_LABELS[user.role]}</span><div className="form-action-row">{canModerate(user.role) && <Link className="text-link" href="/admin">Управление заявками <Arrow /></Link>}<Button onClick={() => void signOut()} disabled={busy}>Выйти из аккаунта</Button></div></div>{error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}{message && <Alert severity="success" sx={{ mb: 3 }} onClose={() => setMessage('')}>{message}</Alert>}<RoleActions user={user} onProfile={() => setTab(2)} /><Tabs value={tab} onChange={(_, value: number) => setTab(value)} variant="scrollable" allowScrollButtonsMobile aria-label="Разделы кабинета" sx={{ borderBottom: '1px solid #d8d8d0', mb: 4 }}><Tab id="account-tab-0" aria-controls="account-panel-0" label={`Мои заявки (${records.length})`} /><Tab id="account-tab-1" aria-controls="account-panel-1" label="Избранное" /><Tab id="account-tab-2" aria-controls="account-panel-2" label="Профиль" /></Tabs>
+  return <>
+    <div className="page-heading">
+      <p className="eyebrow">MY RUNWAY / {workspace.heading}</p>
+      <h1>Привет, {user.name.split(' ')[0]}.</h1>
+      <p>{workspace.description}</p>
+    </div>
+    <div className="account-toolbar">
+      <span className="tag">{ROLE_LABELS[user.role]}</span>
+      <div className="form-action-row">
+        <NotificationLink className="text-link" />
+        {canModerate(user.role) && <Link className="text-link" href="/admin">Управление заявками <Arrow /></Link>}
+        <Button onClick={() => void signOut()} disabled={busy}>Выйти из аккаунта</Button>
+      </div>
+    </div>
+    {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+    {message && <Alert severity="success" sx={{ mb: 3 }} onClose={() => setMessage('')}>{message}</Alert>}
+    <RoleActions user={user} onProfile={() => setTab(2)} />
+    <Tabs value={tab} onChange={(_, value: number) => setTab(value)} variant="scrollable" allowScrollButtonsMobile
+      aria-label="Разделы кабинета" sx={{ borderBottom: '1px solid #d8d8d0', mb: 4 }}>
+      <Tab id="account-tab-0" aria-controls="account-panel-0" label={`Мои заявки (${records.length})`} />
+      <Tab id="account-tab-1" aria-controls="account-panel-1" label="Избранное" />
+      <Tab id="account-tab-2" aria-controls="account-panel-2" label="Профиль" />
+    </Tabs>
   {tab !== 2 && <section role="tabpanel" id={`account-panel-${tab}`} aria-labelledby={`account-tab-${tab}`}>
     {tab === 0 && <><ApplicationFilterControls applications={records} value={filters} onChange={setFilters} count={filtered.length} loading={loading} /><Button sx={{ mb: 2 }} variant="outlined" onClick={() => void reload()} disabled={loading}>Обновить</Button>{loading ? <div aria-busy="true" aria-label="Загрузка заявок"><Skeleton height={90} /><Skeleton height={90} /></div> : !records.length ? <div className="empty-state"><p className="eyebrow">ВСЁ ЕЩЁ ВПЕРЕДИ</p><h2>Первая возможность уже ждёт.</h2><p>{workspace.actions[0].description}</p><Link className="button button-dark" href={workspace.actions[0].href}>{workspace.actions[0].label} <Arrow /></Link></div> : !filtered.length ? <div className="empty-state"><h2>Ничего не найдено.</h2><p>Попробуйте другой запрос или сбросьте фильтры.</p><Button onClick={() => { setFilters({ ...defaultApplicationFilters }); }}>Сбросить фильтры</Button></div> : filtered.map(item => <article className="account-record" key={item.id}><div><p className="eyebrow">{APPLICATION_TYPE_LABELS[item.type]} / {item.reference}</p><h3><button className="record-title-button" onClick={() => setDetail(item)}>{item.title} <Arrow /></button></h3><p>{formatTimestamp(item.createdAt)}{item.updatedAt !== item.createdAt && ` · Обновлена: ${formatTimestamp(item.updatedAt)}`}</p>{applicationEditReason(item) && <p className="application-edit-reason">{applicationEditReason(item)}</p>}</div><div className="record-actions"><StatusChip status={item.status} /><Button size="small" onClick={() => setDetail(item)}>Подробности</Button>{canEditApplication(item) && <Button size="small" variant="outlined" onClick={() => { setMessage(''); setEditing(item); }}>Редактировать</Button>}{!['withdrawn', 'rejected'].includes(item.status) && <Button size="small" color="inherit" onClick={() => { setWithdrawError(''); setWithdraw(item); }}>Отозвать</Button>}</div></article>)}</>}
     {tab === 1 && <>

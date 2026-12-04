@@ -9,6 +9,9 @@ import { database, transaction, uploadsDirectory } from "./db";
 import { ApiFailure, digest } from "./http";
 import type { PreparedPhoto } from "./uploads";
 import { applicationEditReason } from "@/lib/application-editing";
+import { canModerate } from "@/lib/roles";
+import { userById } from "./auth";
+import { canReviewEvent, findOrganizerEvent } from "./organizers";
 import { findProgramCourse, findProgramEvent } from "./program";
 interface ApplicationRow { id: string; reference: string; user_id: string; type: ApplicationType; title: string; target_id: string | null; model_id: string | null; status: ApplicationStatus; name: string; email: string; phone: string; city: string; height: number | null; age: number | null; measurements: string; description: string; project_type: string; project_date: string; idempotency_key: string; dedupe_key: string; request_fingerprint: string; created_at: string; updated_at: string; admin_note: string; }
 interface PhotoRow { id: string; application_id: string; file_name: string; original_name: string; size: number; content_type: string; }
@@ -26,6 +29,20 @@ function toApplication(row: ApplicationRow): Application {
 }
 export function applicationById(id: string) { const row = database().prepare("SELECT * FROM applications WHERE id=?").get(id) as unknown as ApplicationRow | undefined; return row ? toApplication(row) : null; }
 export function listApplications(userId?: string) { const db = database(); const rows = userId ? db.prepare("SELECT * FROM applications WHERE user_id=? ORDER BY created_at DESC,rowid DESC").all(userId) : db.prepare("SELECT * FROM applications ORDER BY created_at DESC,rowid DESC").all(); return (rows as unknown as ApplicationRow[]).map(toApplication); }
+export function listOrganizerApplications(organizerId: string, eventIds: string[]) {
+  if (!eventIds.length) return [];
+  const events = new Set(eventIds);
+  const rows = database().prepare(`
+    SELECT applications.* FROM applications
+    JOIN event_organizers ON event_organizers.event_id = applications.target_id
+    JOIN users ON users.id = event_organizers.organizer_id
+    LEFT JOIN program_entries ON program_entries.kind = 'event' AND program_entries.id = applications.target_id
+    WHERE users.id = ? AND users.role = 'organizer' AND users.is_blocked = 0
+      AND applications.type IN ('model','viewer') AND coalesce(program_entries.archived, 0) = 0
+    ORDER BY applications.created_at DESC, applications.rowid DESC
+  `).all(organizerId) as unknown as ApplicationRow[];
+  return rows.filter(row => row.target_id && events.has(row.target_id)).map(toApplication);
+}
 function rememberApplication(userId: string, type: ApplicationType, id: string) {
   database().prepare("INSERT INTO application_templates(user_id,type,application_id) VALUES(?,?,?) ON CONFLICT(user_id,type) DO UPDATE SET application_id=excluded.application_id").run(userId, type, id);
 }
@@ -150,13 +167,34 @@ export function editApplication(user: User, id: string, expectedUpdatedAt: strin
 export function withdrawApplication(user: User, id: string) {
   return transaction(() => { const application = applicationById(id); if (!application || application.userId !== user.id) throw new ApiFailure(404, "Заявка не найдена."); if (application.status === "withdrawn") return application; const at = nextTimestamp(application.updatedAt); database().prepare("UPDATE applications SET status='withdrawn',updated_at=? WHERE id=?").run(at, id); database().prepare("INSERT INTO application_history(application_id,status,at,note,actor_id) VALUES(?,?,?,?,?)").run(id, "withdrawn", at, "Заявка отозвана пользователем.", user.id); return applicationById(id)!; });
 }
-export function reviewApplication(admin: User, id: string, status: ApplicationStatus, note: string, expectedUpdatedAt: string) {
-  return transaction(() => { const application = applicationById(id); if (!application) throw new ApiFailure(404, "Заявка не найдена.");
+export function reviewApplication(reviewer: User, id: string, status: ApplicationStatus, note: string, expectedUpdatedAt: string) {
+  return transaction(() => {
+    const currentReviewer = userById(reviewer.id);
+    if (!currentReviewer || currentReviewer.is_blocked || currentReviewer.role !== reviewer.role ||
+      (reviewer.role !== "organizer" && !canModerate(reviewer.role))) {
+      throw new ApiFailure(403, "Недостаточно прав для рассмотрения заявки.");
+    }
+    const application = applicationById(id);
+    if (!application) throw new ApiFailure(404, "Заявка не найдена.");
+    if (reviewer.role === "organizer") {
+      const event = findOrganizerEvent(reviewer.id, application.targetId, application.type);
+      if (!event) throw new ApiFailure(404, "Заявка не найдена.");
+      if (status !== "accepted" && status !== "rejected") throw new ApiFailure(422, "Выберите решение по заявке.");
+      if (!canReviewEvent(event)) throw new ApiFailure(409, "Рассмотрение заявок на это событие завершено.");
+      if (!["submitted", "reviewing", "waiting"].includes(application.status)) {
+        throw new ApiFailure(409, "По этой заявке уже принято решение или заявка отозвана.");
+      }
+    }
     if (!expectedUpdatedAt || application.updatedAt !== expectedUpdatedAt) throw new ApiFailure(409, "Заявка изменилась после открытия. Обновите анкету перед рассмотрением.");
     if (application.status === "withdrawn") throw new ApiFailure(409, "Отозванную заявку нельзя изменять.");
     if (application.type === "viewer" && ["submitted", "reviewing", "accepted"].includes(status)) { const event = findProgramEvent(application.targetId, true); if (!event || occupiedSeats(event.id, id) >= event.seats) throw new ApiFailure(409, "Свободных зрительских мест нет. Используйте лист ожидания."); }
     if (["submitted", "reviewing", "accepted", "waiting"].includes(status)) { const current = database().prepare("SELECT dedupe_key FROM applications WHERE id=?").get(id) as { dedupe_key: string }; const duplicate = database().prepare("SELECT id FROM applications WHERE user_id=? AND dedupe_key=? AND id<>? AND status IN ('submitted','reviewing','accepted','waiting')").get(application.userId, current.dedupe_key, id); if (duplicate) throw new ApiFailure(409, "У пользователя уже есть другая активная заявка на этот проект."); }
-    const at = nextTimestamp(application.updatedAt); database().prepare("UPDATE applications SET status=?,updated_at=?,admin_note=? WHERE id=?").run(status, at, note, id); database().prepare("INSERT INTO application_history(application_id,status,at,note,actor_id) VALUES(?,?,?,?,?)").run(id, status, at, note, admin.id); database().prepare("INSERT INTO audit_log(actor_id,action,target_id,at,details) VALUES(?,?,?,?,?)").run(admin.id, "application.review", id, at, JSON.stringify({ status, note })); return applicationById(id)!;
+    const at = nextTimestamp(application.updatedAt); database().prepare("UPDATE applications SET status=?,updated_at=?,admin_note=? WHERE id=?").run(status, at, note, id); database().prepare("INSERT INTO application_history(application_id,status,at,note,actor_id) VALUES(?,?,?,?,?)").run(id, status, at, note, reviewer.id); database().prepare("INSERT INTO audit_log(actor_id,action,target_id,at,details) VALUES(?,?,?,?,?)").run(reviewer.id, "application.review", id, at, JSON.stringify({ status, note })); return applicationById(id)!;
   });
 }
-export function privatePhoto(id: string) { return database().prepare("SELECT photos.*,applications.user_id FROM photos JOIN applications ON applications.id=photos.application_id WHERE photos.id=?").get(id) as unknown as (PhotoRow & { user_id: string }) | undefined; }
+export function privatePhoto(id: string) {
+  return database().prepare(`
+    SELECT photos.*, applications.user_id, applications.target_id, applications.type AS application_type
+    FROM photos JOIN applications ON applications.id = photos.application_id WHERE photos.id = ?
+  `).get(id) as unknown as (PhotoRow & { user_id: string; target_id: string | null; application_type: ApplicationType }) | undefined;
+}

@@ -10,6 +10,7 @@ import { createSession, deleteSession, hashPassword, ownUser, publicUser, requir
 import { database, transaction, uploadsDirectory } from "./db";
 import { ApiFailure, assertOrigin, digest, handle, json, rateLimit, readJson, validated } from "./http";
 import { applicationFingerprint, assertPhotoCount, preparePhotos, prepareSavedPhotos, readMultipart, readPhotoIds } from "./uploads";
+import { findOrganizerEvent } from "./organizers";
 
 type IdContext = { params: Promise<{ id: string }> };
 const minute = 60_000;
@@ -152,7 +153,12 @@ export function applicationPatch(request: Request, context: IdContext) { return 
   return json({ application: editApplication(user, id, body.expectedUpdatedAt, input, retainedPhotoIds, photos) });
 }); }
 export function uploadGet(request: Request, context: IdContext) { return handle(async () => {
-  const user = requireUser(request); const { id } = await context.params; const photo = privatePhoto(id); if (!photo || (!canModerate(user.role) && photo.user_id !== user.id)) throw new ApiFailure(404, "Фотография не найдена."); if (!/^[a-f0-9-]{36}\.jpg$/.test(photo.file_name)) throw new ApiFailure(404, "Фотография не найдена.");
+  const { id } = await context.params;
+  const user = requireUser(request);
+  const photo = privatePhoto(id);
+  if (!photo || !/^[a-f0-9-]{36}\.jpg$/.test(photo.file_name)) throw new ApiFailure(404, "Фотография не найдена.");
+  const organizer = user.role === "organizer" && findOrganizerEvent(user.id, photo.target_id, photo.application_type);
+  if (photo.user_id !== user.id && !canModerate(user.role) && !organizer) throw new ApiFailure(404, "Фотография не найдена.");
   let data: Buffer; try { data = readFileSync(path.join(uploadsDirectory(), photo.file_name)); } catch { throw new ApiFailure(404, "Фотография не найдена."); }
   return new Response(new Uint8Array(data), { headers: { "Content-Type": photo.content_type, "Content-Length": String(data.length), "X-Content-Type-Options": "nosniff", "Content-Disposition": `inline; filename="${photo.id}.jpg"`, "Cache-Control": "private, no-store" } });
 }); }

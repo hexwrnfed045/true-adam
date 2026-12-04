@@ -610,13 +610,155 @@ async function runSuite() {
   const show = await createProgram('event', showForm);
   const booking = (await request('viewer may book a show created in the editor', '/api/applications', { method: 'POST', actor: bob,
     body: form(bob, { ...plainFields, type: 'viewer', targetId: show.data.id }, []), expected: 201 })).data.application;
-  const closedShow = await changeProgram('admin closes new show registration', show, 'update', { ...showForm, status: 'Закрыто' });
+
+  const organizer = roleAccounts.find(actor => actor.role === 'organizer');
+  const otherOrganizer = { email: `second-organizer-${suffix}@example.com`, cookie: '' };
+  otherOrganizer.id = (await request('register second organizer', '/api/auth/register', {
+    method: 'POST', actor: otherOrganizer, expected: 201,
+    body: { email: otherOrganizer.email, password, name: 'Второй Организатор', city: 'Алматы', role: 'organizer', consent: true },
+  })).data.user.id;
+  const assignmentsPath = '/api/admin/organizers';
+  const organizerQueue = '/api/organizer/applications';
+  const assignment = { eventId: show.data.id, organizerId: organizer.id, expectedOrganizerId: null };
+  const getQueue = async (label, actor) => (await request(label, organizerQueue, { actor })).data;
+  const review = (label, actor, application, status, expected = 200, expectedUpdatedAt = application.updatedAt) =>
+    request(label, `${organizerQueue}/${application.id}`, {
+      actor, method: 'PATCH', body: { status, expectedUpdatedAt }, expected,
+    });
+  await request('guest cannot open organizer queue', organizerQueue, { expected: 401 });
+  await request('ordinary viewer cannot open organizer queue', organizerQueue, { actor: alice, expected: 403 });
+  await request('organizer cannot administer assignments', assignmentsPath, { actor: organizer, expected: 403 });
+  await request('moderator cannot assign an organizer', assignmentsPath, {
+    actor: moderator, method: 'PUT', body: assignment, expected: 403,
+  });
+  assert.deepEqual(await getQueue('unassigned organizer sees no event data', organizer), { events: [], applications: [] });
+  await review('unassigned organizer cannot review a booking', organizer, booking, 'accepted', 404);
+  await request('administrator cannot appoint a viewer as an organizer', assignmentsPath, {
+    actor: admin, method: 'PUT', body: { ...assignment, organizerId: bob.id }, expected: 422,
+  });
+  const assigned = (await request('administrator assigns organizer to show', assignmentsPath, {
+    actor: admin, method: 'PUT', body: assignment,
+  })).data;
+  assert.equal(assigned.events.find(event => event.id === show.data.id).organizerId, organizer.id);
+  assert.ok(assigned.organizers.some(user => user.id === organizer.id));
+  await request('stale organizer assignment is rejected', assignmentsPath, {
+    actor: admin, method: 'PUT', body: { ...assignment, organizerId: otherOrganizer.id }, expected: 409,
+  });
+  const organizedModel = (await request('model applies to an assigned show', '/api/applications', {
+    method: 'POST', actor: alice, body: form(alice, { targetId: show.data.id }), expected: 201,
+  })).data.application;
+  const secondModel = (await request('second model applies to an assigned show', '/api/applications', {
+    method: 'POST', actor: bob, body: form(bob, { targetId: show.data.id }), expected: 201,
+  })).data.application;
+  const noticesPath = '/api/notifications';
+  const notices = async (label, actor) => (await request(label, noticesPath, { actor })).data.notifications;
+  await request('guest cannot read notifications', noticesPath, { expected: 401 });
+  const arrivals = (await notices('organizer receives private new application notices', organizer))
+    .filter(item => item.kind === 'application_received' && item.eventId === show.data.id);
+  assert.equal(arrivals.length, 2);
+  assert.equal(arrivals[0].readAt, null);
+  const foreignNoticeAttempt = { id: arrivals[0].id, expectedUserId: otherOrganizer.id };
+  await request('another account cannot mark the organizer notice read', noticesPath, {
+    actor: otherOrganizer, method: 'PATCH', body: foreignNoticeAttempt,
+  });
+  assert.equal((await notices('foreign attempt leaves organizer notice unread', organizer))
+    .find(item => item.id === arrivals[0].id).readAt, null);
+  await request('organizer marks own notice read', noticesPath, {
+    actor: organizer, method: 'PATCH', body: { id: arrivals[0].id, expectedUserId: organizer.id },
+  });
+  assert.ok((await notices('read timestamp persists for the organizer', organizer))
+    .find(item => item.id === arrivals[0].id).readAt);
+  const organizerDashboard = await getQueue('assigned organizer sees only show applications', organizer);
+  assert.deepEqual(organizerDashboard.events.map(event => event.id), [show.data.id]);
+  assert.equal(organizerDashboard.events[0].reviewOpen, true);
+  assert.deepEqual(new Set(organizerDashboard.applications.map(item => item.id)),
+    new Set([booking.id, organizedModel.id, secondModel.id]));
+  assert.deepEqual(await getQueue('other organizer sees no foreign applications', otherOrganizer), { events: [], applications: [] });
+  await request('assigned organizer can read show application photo', organizedModel.photos[0].url, { actor: organizer });
+  await request('other organizer cannot read show application photo', organizedModel.photos[0].url, { actor: otherOrganizer, expected: 404 });
+  await request('assigned organizer cannot read unrelated application photo', app.photos[0].url, { actor: organizer, expected: 404 });
+  await review('other organizer cannot decide a show application', otherOrganizer, organizedModel, 'rejected', 404);
+  await review('organizer cannot review a stale application version', organizer, organizedModel, 'accepted', 409, '2000-01-01T00:00:00.000Z');
+  const acceptedByOrganizer = (await review('organizer accepts a show application', organizer, organizedModel, 'accepted')).data.application;
+  assert.equal(acceptedByOrganizer.status, 'accepted');
+  assert.equal(acceptedByOrganizer.history.at(-1).status, 'accepted');
+  assert.equal((await request('model sees organizer acceptance', `/api/applications/${organizedModel.id}`, { actor: alice })).data.application.status, 'accepted');
+  assert.ok((await notices('approved participant receives a decision notice', alice)).some(item =>
+    item.kind === 'application_status' && item.status === 'accepted' && item.subject === show.data.title));
+  await review('organizer cannot override a completed decision', organizer, acceptedByOrganizer, 'rejected', 409);
+  assert.equal((await review('organizer rejects a show application', organizer, secondModel, 'rejected')).data.application.status, 'rejected');
+  assert.equal((await request('model sees organizer rejection', `/api/applications/${secondModel.id}`, { actor: bob })).data.application.status, 'rejected');
+  await request('administrator reassigns an event', assignmentsPath, {
+    actor: admin, method: 'PUT', body: { ...assignment, organizerId: otherOrganizer.id, expectedOrganizerId: organizer.id },
+  });
+  assert.deepEqual(await getQueue('previous organizer loses application access', organizer), { events: [], applications: [] });
+  await request('previous organizer loses photo access', organizedModel.photos[0].url, { actor: organizer, expected: 404 });
+  assert.ok(!(await notices('old assignment notices are hidden after reassignment', organizer))
+    .some(item => item.organizerOnly && item.eventId === show.data.id));
+  await review('previous organizer loses review access', organizer, booking, 'accepted', 404);
+  assert.ok((await getQueue('new organizer receives the assigned applications', otherOrganizer)).applications.some(item => item.id === booking.id));
+  await request('new organizer can access application photos', organizedModel.photos[0].url, { actor: otherOrganizer });
+
+  const movedShowForm = { ...showForm, time: '21:15' };
+  const movedShow = await changeProgram('admin changes event time', show, 'update', movedShowForm);
+  assert.ok((await notices('viewer receives event change notice', bob)).some(item => item.kind === 'event_updated' && item.eventId === show.data.id));
+  assert.ok((await notices('new organizer receives event change notice', otherOrganizer))
+    .some(item => item.kind === 'event_updated' && item.eventId === show.data.id));
+  const closedShow = await changeProgram('admin closes new show registration', movedShow, 'update', { ...movedShowForm, status: 'Закрыто' });
   assert.equal(closedShow.data.status, 'Закрыто');
   const closedBooking = (await request('existing application reflects closed registration', `/api/applications/${booking.id}`, { actor: bob })).data.application;
   assert.match(closedBooking.editReason, /закрыт/);
   await request('closed registration prevents author changes', `/api/applications/${booking.id}`, { method: 'PATCH', actor: bob, body: editForm(bob, booking), expected: 409 });
-  await changeProgram('admin archives the show while preserving the application', closedShow, 'archive');
+  const canceledShow = await changeProgram('admin cancels a show', closedShow, 'update', { ...movedShowForm, status: 'Отменено' });
+  assert.ok((await notices('participant receives cancellation notice', alice)).some(item =>
+    item.kind === 'event_canceled' && item.eventId === show.data.id));
+  await changeProgram('admin archives the show while preserving the application', canceledShow, 'archive');
   assert.equal((await request('existing show application survives archival', `/api/applications/${booking.id}`, { actor: bob })).data.application.id, booking.id);
+  assert.deepEqual(await getQueue('archival hides event data in organizer workspace', otherOrganizer), { events: [], applications: [] });
+  await request('archival revokes organizer access to submitted photos', organizedModel.photos[0].url, { actor: otherOrganizer, expected: 404 });
+
+  const portfolioModel = roleAccounts.find(actor => actor.role === 'model');
+  const portfolioName = 'Тестовое Публичное Портфолио';
+  const portfolioForm = (published, expectedVersion, keep = [], files = []) => {
+    const body = new FormData();
+    for (const [key, value] of Object.entries({
+      displayName: portfolioName, city: 'Алматы', specialty: 'Дефиле', description: 'Публичное описание модели.',
+      expectedUserId: portfolioModel.id, expectedVersion, published, keepPhotoIds: JSON.stringify(keep),
+    })) body.set(key, String(value));
+    for (const file of files) body.append('photos', new File([file], 'portfolio-fixture.jpg', { type: 'image/jpeg' }));
+    return body;
+  };
+  await request('viewer cannot open a model portfolio editor API', '/api/portfolio', { actor: bob, expected: 403 });
+  await request('public portfolio requires a selected photo', '/api/portfolio', {
+    method: 'PUT', actor: portfolioModel, body: portfolioForm(true, 0), expected: 422,
+  });
+  const portfolio = (await request('model saves a private portfolio draft', '/api/portfolio', {
+    method: 'PUT', actor: portfolioModel, body: portfolioForm(false, 0, [], [image]),
+  })).data.portfolio;
+  const portfolioUrl = `/portfolios/${portfolio.id}`;
+  const portfolioPhoto = `/api/portfolio/photos/${portfolio.photos[0]}`;
+  await requestHTML('draft portfolio page is private', portfolioUrl, 404);
+  await request('unpublished photo is private', portfolioPhoto, { actor: bob, expected: 404 });
+  await request('model can preview own draft photo', portfolioPhoto, { actor: portfolioModel });
+  const published = (await request('model publishes their chosen portfolio', '/api/portfolio', {
+    method: 'PUT', actor: portfolioModel, body: portfolioForm(true, portfolio.version, portfolio.photos),
+  })).data.portfolio;
+  assert.equal(published.id, portfolio.id);
+  const publicPortfolio = await requestHTML('published portfolio has a stable public link', portfolioUrl);
+  assert.match(publicPortfolio, new RegExp(portfolioName));
+  assert.ok(!publicPortfolio.includes(portfolioModel.email));
+  assert.match(await requestHTML('catalog lists the published portfolio', '/portfolios'), new RegExp(portfolioName));
+  const publicPhoto = await request('published portfolio photo can be loaded by a guest', portfolioPhoto);
+  assert.equal((await sharp(publicPhoto.data).metadata()).exif, undefined);
+  await request('stale portfolio version cannot rewrite publication', '/api/portfolio', {
+    method: 'PUT', actor: portfolioModel, body: portfolioForm(false, portfolio.version, portfolio.photos), expected: 409,
+  });
+  await request('model hides published portfolio', '/api/portfolio', {
+    method: 'PATCH', actor: portfolioModel, body: { expectedUserId: portfolioModel.id, expectedVersion: published.version },
+  });
+  await requestHTML('hidden portfolio link returns 404', portfolioUrl, 404);
+  await request('hidden portfolio photo returns 404 to guests', portfolioPhoto, { expected: 404 });
+  assert.doesNotMatch(await requestHTML('hidden portfolio leaves public catalog', '/portfolios'), new RegExp(portfolioName));
 
   const courseForm = {
     title: 'Курс из редактора программы', date: '2040-04-20', duration: '4 недели', price: '25 000 ₸', image: '/images/academy-01.jpg',

@@ -8,6 +8,7 @@ import type { ProgramKind, ProgramRecord } from "@/types/program";
 import { assertActiveAdmin } from "./auth";
 import { database, transaction } from "./db";
 import { ApiFailure } from "./http";
+import { notifyEventChange } from "./notifications";
 
 type ProgramRow = { kind: ProgramKind; id: string; data: string; archived: number; updated_at: string };
 type Fields = Record<string, unknown>;
@@ -218,10 +219,28 @@ export function updateProgramRecord(actorId: string, input: Fields) {
     if (action === "update") {
       const record = recordData(kind, id, input.data);
       if (record.kind === "event") requireAvailableSeats(record.data);
-      return saveRecord(actorId, { ...record, archived: current.archived, updatedAt }, "updated");
+      const updated = saveRecord(actorId, { ...record, archived: current.archived, updatedAt }, "updated");
+      if (current.kind === "event" && updated.kind === "event" && !updated.archived) {
+        const previous = current.data;
+        const next = updated.data;
+        if (next.status === "Отменено" && previous.status !== next.status) {
+          notifyEventChange(id, next.title, "event_canceled", updatedAt);
+        } else if (next.status !== "Отменено" && (
+          previous.status === "Отменено" || previous.date !== next.date || previous.time !== next.time ||
+          previous.deadline !== next.deadline || previous.city !== next.city || previous.venue !== next.venue
+        )) {
+          notifyEventChange(id, next.title, "event_updated", updatedAt);
+        }
+      }
+      return updated;
     }
     const archived = action === "archive";
     if (current.archived === archived) return current;
-    return saveRecord(actorId, { ...current, archived, updatedAt }, archived ? "archived" : "restored");
+    const updated = saveRecord(actorId, { ...current, archived, updatedAt }, archived ? "archived" : "restored");
+    if (updated.kind === "event") {
+      const notice = archived ? "event_archived" : updated.data.status === "Отменено" ? "event_canceled" : "event_updated";
+      notifyEventChange(id, updated.data.title, notice, updatedAt);
+    }
+    return updated;
   });
 }

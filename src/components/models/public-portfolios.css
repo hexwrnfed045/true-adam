@@ -1,0 +1,55 @@
+.public-portfolio-editor {
+  display: grid;
+  gap: 1rem;
+  max-width: 54rem;
+}
+
+.public-portfolio-editor .application-form {
+  width: 100%;
+}
+
+.public-portfolio-editor .application-editor-photos h2,
+.public-portfolio-card h2 {
+  font-size: 1.25rem;
+}
+
+.public-portfolio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: clamp(1rem, 2vw, 1.5rem);
+  padding: 0;
+  list-style: none;
+}
+
+.public-portfolio-card {
+  display: grid;
+  gap: .5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.public-portfolio-card:hover h2 {
+  text-decoration: underline;
+}
+
+.public-portfolio-card :is(h2, p) {
+  margin: 0;
+}
+
+.public-portfolio-photo {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  background: #eeece8;
+}
+
+.public-portfolio-bio {
+  max-width: 70ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.public-portfolio-grid :is(h2, p) {
+  overflow-wrap: anywhere;
+}
