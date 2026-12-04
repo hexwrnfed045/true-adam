@@ -453,6 +453,23 @@ async function runSuite() {
   await request('stale-user favorite write blocked', '/api/favorites', { method: 'PUT', actor: bob, body: { ids: ['mark-ivanov'], expectedUserId: alice.id }, expected: 409 });
   assert.deepEqual((await request('stale favorite write changes nothing', '/api/favorites', { actor: bob })).data.ids, []);
   await request('unknown favorite blocked', '/api/favorites', { method: 'PUT', actor: alice, body: { ids: ['unknown-model'] }, expected: 422 });
+  await request('event favorites require login', '/api/favorites/events', { expected: 401 });
+  const saveEvent = { id: 'after-hours', saved: true, expectedUserId: alice.id };
+  for (const label of ['event saved', 'repeated event save is idempotent']) {
+    const { data } = await request(label, '/api/favorites/events', { method: 'PUT', actor: alice, body: saveEvent });
+    assert.deepEqual(data.favorites.map(item => item.id), ['after-hours']);
+    assert.equal(data.favorites[0].event.title, 'AFTER HOURS');
+  }
+  assert.deepEqual((await request('saved events are private', '/api/favorites/events', { actor: bob })).data.favorites, []);
+  await request('stale event favorite write blocked', '/api/favorites/events', { method: 'PUT', actor: bob, body: saveEvent, expected: 409 });
+  await request('unknown event favorite blocked', '/api/favorites/events', {
+    method: 'PUT', actor: alice, body: { ...saveEvent, id: 'not-a-program-event' }, expected: 404,
+  });
+  await request('second event saved', '/api/favorites/events', { method: 'PUT', actor: alice, body: { ...saveEvent, id: 'quiet-form' } });
+  const { data: remainingEvents } = await request('event removed from favorites', '/api/favorites/events', {
+    method: 'PUT', actor: alice, body: { ...saveEvent, id: 'quiet-form', saved: false },
+  });
+  assert.deepEqual(remainingEvents.favorites.map(item => item.id), ['after-hours']);
 
   const promoted = spawnSync(process.execPath, [path.join(root, 'scripts', 'manage-admin.mjs'), '--email', admin.email], { cwd: root, env: { ...process.env, RUNWAY_DATA_DIR: databaseDirectory }, encoding: 'utf8' });
   assert.equal(promoted.status, 0, promoted.stderr || promoted.stdout);
@@ -701,6 +718,8 @@ async function runSuite() {
   assert.equal(persisted.find(item => item.id === replacement.id).status, 'withdrawn');
   assert.deepEqual((await request('private photo survives server restart', app.photos[0].url, { actor: alice })).data, imageBeforeRestart);
   const persistedFavorites = (await request('favorites survive server restart', '/api/favorites', { actor: alice })).data;
+  const persistedEvents = (await request('event favorites survive server restart', '/api/favorites/events', { actor: alice })).data;
+  assert.deepEqual(persistedEvents.favorites.map(item => item.id), ['after-hours']);
   assert.equal(persistedFavorites.userId, alice.id); assert.deepEqual(persistedFavorites.ids, ['arman-kim', 'eva-sokolova']);
   assert.equal((await request('admin role survives server restart', '/api/auth/me', { actor: admin })).data.user.role, 'admin');
   await request('admin access survives server restart', '/api/admin/applications', { actor: admin });

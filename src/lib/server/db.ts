@@ -142,6 +142,12 @@ export function database() {
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, model_id TEXT NOT NULL,
       PRIMARY KEY(user_id,model_id)
     );
+    CREATE TABLE IF NOT EXISTS event_favorites (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      event_id TEXT NOT NULL,
+      saved_at TEXT NOT NULL,
+      PRIMARY KEY(user_id,event_id)
+    );
     CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT NOT NULL, action TEXT NOT NULL, target_id TEXT NOT NULL, at TEXT NOT NULL, details TEXT NOT NULL DEFAULT '');
   `);

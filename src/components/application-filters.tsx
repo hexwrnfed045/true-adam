@@ -16,6 +16,7 @@ export function ApplicationFilterControls({ applications, value, onChange, count
   const projects = new Map(applications
     .filter(item => value.type === 'all' || item.type === value.type)
     .map(item => [`${item.type}:${item.targetId ?? ''}`, item.title]));
+  const invalidDates = Boolean(value.createdFrom && value.createdUntil && value.createdFrom > value.createdUntil);
 
   return <>
     <div className="application-list-filters">
@@ -41,6 +42,13 @@ export function ApplicationFilterControls({ applications, value, onChange, count
         <MenuItem value="">Все проекты</MenuItem>
         {[...projects].map(([key, title]) => <MenuItem key={key} value={key}>{title}</MenuItem>)}
       </TextField>
+      <TextField type="date" size="small" label="Поданы с" value={value.createdFrom}
+        error={invalidDates} slotProps={{ inputLabel: { shrink: true } }}
+        onChange={event => onChange({ ...value, createdFrom: event.target.value })} />
+      <TextField type="date" size="small" label="Поданы по" value={value.createdUntil}
+        error={invalidDates} slotProps={{ inputLabel: { shrink: true } }}
+        helperText={invalidDates ? "Конечная дата должна быть не раньше начальной." : undefined}
+        onChange={event => onChange({ ...value, createdUntil: event.target.value })} />
       <TextField select size="small" label="Сортировка" value={value.sort}
         onChange={event => onChange({ ...value, sort: event.target.value as ApplicationFilters['sort'] })}>
         <MenuItem value="newest">Сначала новые</MenuItem>
